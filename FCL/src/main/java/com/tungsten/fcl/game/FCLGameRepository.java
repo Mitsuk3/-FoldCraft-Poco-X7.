@@ -446,7 +446,7 @@ public class FCLGameRepository extends DefaultGameRepository {
                 // 口径与 JVMActivity surface 回调、GameMenu.refreshWindowsSize 一致：宽度含 cursorOffset
                 .setWidth(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_WIDTH : (int) ((AndroidUtilKt.getScreenWidth() + cursorOffset) * scaleFactor))
                 .setHeight(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_HEIGHT : (int) (AndroidUtilKt.getScreenHeight() * scaleFactor))
-                .setServerIp(vs.getServerIp())
+                .setServerIp(com.tungsten.fcl.ui.multiplayer.PocoSession.serverIp(vs.getServerIp()))
                 .setVkDriverSystem(vs.isVKDriverSystem())
                 .setRenderer(RendererManager.getRenderer(rendererId))
                 .setDebugLog(vs.isDebugLog());

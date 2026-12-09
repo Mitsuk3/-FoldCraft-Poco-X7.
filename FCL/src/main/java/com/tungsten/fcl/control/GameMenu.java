@@ -1036,7 +1036,22 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
 
     @Override
     public void onGraphicOutput() {
+        boolean firstFrame = !graphicOutput;
         graphicOutput = true;
+        if (firstFrame && !isSimulated() && activity.getIntent().hasExtra("POCO_SESSION_MODE")) {
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                String mode = activity.getIntent().getStringExtra("POCO_SESSION_MODE");
+                if (("host".equals(mode) || "code".equals(mode)) && multiplayerDialog == null) {
+                    int width = (int) (AndroidUtilKt.getScreenWidth() * 0.7);
+                    int height = (int) (AndroidUtilKt.getScreenHeight() * 0.9);
+                    multiplayerDialog = new MultiplayerDialog(getActivity(), getActivity(), width, height);
+                    multiplayerDialog.show();
+                }
+            });
+        }
         baseLayout.setBackground(null);
         baseLayout.removeView(launchProgress);
         if (!menuSetting.isShowLog() && menuSetting.isAutoShowLog()) {

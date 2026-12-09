@@ -261,6 +261,41 @@
 
             </com.tungsten.fcllibrary.component.view.FCLLinearLayout>
 
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_create_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Criar host (mundo LAN)"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_join_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Entrar por código"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_join_ip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Entrar por IP"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_share_pack"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Compartilhar versão e mods"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_import_pack"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Baixar / importar pacote do anfitrião"
+                    app:ripple="true" />
             <com.tungsten.fcllibrary.component.view.FCLTextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

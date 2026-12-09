@@ -74,8 +74,7 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
         hide.setOnClickListener(this);
 
         findViewById(R.id.poco_host).setOnClickListener(v -> {
-            UIManager manager = UIManager.getInstance();
-            manager.switchUI(manager.getMultiplayerUI());
+            com.tungsten.fcl.ui.multiplayer.PocoSession.host(getContext());
         });
         findViewById(R.id.poco_controls).setOnClickListener(v -> {
             UIManager manager = UIManager.getInstance();

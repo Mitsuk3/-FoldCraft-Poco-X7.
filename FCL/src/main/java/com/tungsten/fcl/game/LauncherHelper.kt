@@ -399,6 +399,7 @@ class LauncherHelper(
             val bundle = Bundle()
             bundle.putString("controller", setting.controller)
             bundle.putString("TERRACOTTA_PLAYER", account.username)
+            com.tungsten.fcl.ui.multiplayer.PocoSession.writeAndClear(bundle)
             intent.putExtras(bundle)
             LOG.log(Level.INFO, "Start JVMActivity!")
             context.startActivity(intent)

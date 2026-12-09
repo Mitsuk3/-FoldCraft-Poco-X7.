@@ -123,6 +123,16 @@
 
     </androidx.appcompat.widget.LinearLayoutCompat>
 
+    <com.tungsten.fcllibrary.component.view.FCLButton
+        android:id="@+id/poco_room_pack"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:text="Pacote da sala"
+        app:layout_constraintStart_toStartOf="@id/ok_copy"
+        app:layout_constraintEnd_toEndOf="@id/ok_copy"
+        app:layout_constraintBottom_toTopOf="@id/ok_copy"
+        app:ripple="true" />
+
     <androidx.appcompat.widget.LinearLayoutCompat
         android:id="@+id/ok_back"
         android:layout_width="0dp"

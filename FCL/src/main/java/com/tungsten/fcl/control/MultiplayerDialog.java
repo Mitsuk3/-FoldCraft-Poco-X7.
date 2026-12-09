@@ -290,6 +290,21 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
         public void show() {
             host.setEnabled(true);
             guest.setEnabled(true);
+            android.content.Intent intent = getParent().activity.getIntent();
+            String mode = intent.getStringExtra("POCO_SESSION_MODE");
+            if (mode == null) {
+                return;
+            }
+            intent.removeExtra("POCO_SESSION_MODE");
+            if ("host".equals(mode)) {
+                host.performClick();
+            } else if ("code".equals(mode)) {
+                inviteCodeInputDialog.show();
+                String code = intent.getStringExtra("POCO_SESSION_VALUE");
+                if (code != null) {
+                    inviteCodeInputDialog.editCode.setText(code);
+                }
+            }
         }
 
         @Override
@@ -444,6 +459,13 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                 if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK)
                     copyInviteCode(((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
             });
+            ((FCLButton) findViewById(R.id.poco_room_pack)).setText("Convite com pacote");
+            findViewById(R.id.poco_room_pack).setOnClickListener(v -> {
+                if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK) {
+                    com.tungsten.fcl.ui.multiplayer.PocoSession.shareInvite(getContext(),
+                            ((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
+                }
+            });
             back = findViewById(R.id.ok_back);
             back.setOnClickListener(v -> {
                 Terracotta.setWaiting(getContext(), true);
@@ -566,6 +588,10 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                 if (Terracotta.stateProperty().get() instanceof TerracottaState.GuestOK)
                     copyServerAddress(((TerracottaState.GuestOK) Terracotta.stateProperty().get()).getUrl());
             });
+            ((FCLButton) findViewById(R.id.poco_room_pack)).setText("Baixar versão e mods");
+            findViewById(R.id.poco_room_pack).setOnClickListener(v ->
+                    com.tungsten.fcl.ui.multiplayer.PocoSession.guestPack(getContext(),
+                            getParent().activity.getIntent().getStringExtra("POCO_SESSION_PACK")));
             back = findViewById(R.id.ok_back);
             back.setOnClickListener(v -> {
                 Terracotta.setWaiting(getContext(), true);

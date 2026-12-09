@@ -821,6 +821,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                 uiManager.onBackPressed()
             }
             if (view === start) {
+                com.tungsten.fcl.ui.multiplayer.PocoSession.clear()
                 launchVersion(Profiles.getSelectedVersion())
             }
             if (view === goSetting) {
@@ -853,6 +854,11 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
      * 启动指定版本（null 表示当前选中版本，与启动按钮一致）；
      * 控制器未初始化时提示并晃动启动按钮
      */
+    fun launchPocoSession(mode: String, value: String, pack: String) {
+        com.tungsten.fcl.ui.multiplayer.PocoSession.set(mode, value, pack)
+        launchVersion(Profiles.getSelectedVersion())
+    }
+
     private fun launchVersion(versionId: String?) {
         if (!Controllers.isInitialized()) {
             binding.title.setTextWithAnim(getString(R.string.message_loading_controllers))
