@@ -352,7 +352,7 @@ public final class PocoLobby {
             dialog.dismiss();
             if("cloud".equals(mode))PocoHostSync.lookup(a,target,false,()->MainActivity.getInstance().launchPocoSession("ip",target,""));
             else new AlertDialog.Builder(a).setTitle("Versão e mods")
-                .setMessage("O mundo LAN está disponível. A transferência automática P2P ainda não está integrada; confira a versão e os mods antes de entrar.")
+                .setMessage("A transferência automática P2P ainda não está integrada. Confira a versão e os mods do anfitrião antes de entrar; sua instalação atual não será substituída.")
                 .setPositiveButton("Entrar",(d,w)->MainActivity.getInstance().launchPocoSession("code",target,""))
                 .setNeutralButton("Importar pacote",(d,w)->PocoSession.importPrompt(a,""))
                 .setNegativeButton("Cancelar",null).show();

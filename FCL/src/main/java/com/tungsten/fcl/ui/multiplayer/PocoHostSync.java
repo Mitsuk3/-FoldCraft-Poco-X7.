@@ -9,6 +9,16 @@ import android.content.ClipboardManager;
 import android.widget.Toast;
 import com.tungsten.fcl.activity.MainActivity;
 import com.tungsten.fcl.game.FCLGameRepository;
+import com.tungsten.fcl.game.ModpackHelper;
+import com.tungsten.fclcore.mod.Modpack;
+import com.tungsten.fcl.ui.TaskDialog;
+import com.tungsten.fcl.util.TaskCancellationAction;
+import com.tungsten.fclcore.task.Task;
+import com.tungsten.fclcore.task.TaskExecutor;
+import com.tungsten.fclcore.task.TaskListener;
+import androidx.appcompat.app.AppCompatDialog;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
 import com.tungsten.fcl.setting.Profile;
 import com.tungsten.fcl.setting.Profiles;
 import com.tungsten.fcl.ui.UIManager;
@@ -26,7 +36,7 @@ import java.security.MessageDigest;
 import java.util.*;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Cloud room preflight. No admin token, no arbitrary download URL, no automatic installation. */
+/** Cloud room preflight with consent, exact archive verification and isolated installation. */
 public final class PocoHostSync {
     public static final String GATEWAY = "https://mitsuk3-foldcraft-host.mitsuk3-starling.workers.dev";
     private static final long MAX_PACK = 1024L * 1024 * 1024;
@@ -134,13 +144,27 @@ public final class PocoHostSync {
         progress.setMessage("Consultando versão e mods do anfitrião…");
         progress.setCancelable(false);progress.show();
         new Thread(()->{
-            JSONObject result=null;int differences=-1;String error=null;
+            JSONObject result=null;int differences=-1;String error=null;String matching=null;
             try{
                 result=manifest(invite);
-                if(result!=null) differences=compare(profile,id,result,validate(result));
+                if(result!=null) {
+                    Map<String,String> required=validate(result);
+                    differences=compare(profile,id,result,required);
+                    if(differences==0) matching=id;
+                    else if(profile!=null) {
+                        for(Version v:profile.getRepository().getVersions()) {
+                            if(v.isHidden()||v.getId().equals(id)) continue;
+                            try {
+                                if(compare(profile,v.getId(),result,required)==0) {
+                                    matching=v.getId();break;
+                                }
+                            }catch(Exception ignored){}
+                        }
+                    }
+                }
             }catch(Exception e){
                 error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();}
-            JSONObject m=result;int count=differences;String failure=error;
+            JSONObject m=result;int count=differences;String failure=error;String compatible=matching;
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed())return;
                 progress.dismiss();
@@ -152,18 +176,18 @@ public final class PocoHostSync {
                     dialog.show();return;
                 }
                 String address=m.optString("address");
-                if(count==0){
+                if(compatible!=null){
                     new AlertDialog.Builder(activity).setTitle("Versão e mods conferidos")
                         .setMessage("Minecraft "+m.optString("minecraft")+" / Forge "+m.optString("forge")+
-                            "\nTodos os JARs ativos conferem por SHA-256.")
-                        .setPositiveButton("Entrar",(d,w)->MainActivity.getInstance().launchPocoSession("ip",address,""))
+                            "\nInstalação compatível: "+compatible+"\nNenhum download de mods necessário.")
+                        .setPositiveButton("Entrar",(d,w)->joinVerified(activity,profile,compatible,address))
                         .setNegativeButton("Cancelar",null).show();
                 }else{
                     new AlertDialog.Builder(activity).setTitle("Sincronizar com o anfitrião")
                         .setMessage("Minecraft "+m.optString("minecraft")+" / Forge "+m.optString("forge")+
                             "\nDiferenças detectadas: "+count+"\nPacote: "+(m.optLong("bytes")/1048576)+" MiB"+
                             "\nBaixe somente de um anfitrião de confiança. A instalação será em uma instância separada; não apaga o seu mundo atual.")
-                        .setPositiveButton("Baixar pacote",(d,w)->download(activity,profile,invite,m))
+                        .setPositiveButton("Baixar, instalar e entrar",(d,w)->download(activity,profile,invite,m))
                         .setNegativeButton("Cancelar",null).show();
                 }
             });
@@ -177,7 +201,7 @@ public final class PocoHostSync {
         progress.setMessage("Baixando e verificando pacote do anfitrião…");
         progress.setCancelable(false);progress.show();
         new Thread(()->{
-            File target=null;String error=null;
+            File target=null;String error=null;Modpack parsed=null;
             try{
                 long expected=m.getLong("bytes");
                 if(activity.getCacheDir().getUsableSpace()<expected+64L*1024*1024)throw new IOException("Espaço insuficiente.");
@@ -198,23 +222,120 @@ public final class PocoHostSync {
                         throw new IOException("Pacote divergente do manifesto. Download descartado.");
                 }finally{
                     c.disconnect();}
+                validateArchive(target,m);
+                parsed=ModpackHelper.readModpackManifest(target.toPath(),StandardCharsets.UTF_8);
             }catch(Exception e){
                 if(target!=null)target.delete();target=null;error=e.getMessage();}
-            File file=target;String failure=error;
+            File file=target;String failure=error;Modpack pack=parsed;
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed()){
                     if(file!=null)file.delete();return;}
                 progress.dismiss();
                 if(file==null){
                     new AlertDialog.Builder(activity).setTitle("Download não concluído").setMessage(failure).setPositiveButton("OK",null).show();return;}
-                ClipboardManager clipboard=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                clipboard.setPrimaryClip(ClipData.newPlainText("Convite Fold Craft",invite));
-                UIManager manager=UIManager.getInstance();
-                manager.switchUI(manager.getDownloadUI());
-                manager.getDownloadUI().dismissCurrentTempPage();
-                manager.getDownloadUI().showTempPage(new LocalModpackPage(activity,FCLPage.PAGE_ID_TEMP,profile,null,file));
-                Toast.makeText(activity,"Pacote verificado. Confirme a instalação, selecione a nova versão e entre novamente pelo convite copiado.",Toast.LENGTH_LONG).show();
+                installAndJoin(activity,profile,file,pack,m);
             });
         },"PocoHostDownload").start();
+    }
+
+    private static void joinVerified(Activity activity,Profile profile,String id,String address) {
+        if(activity.isFinishing()||activity.isDestroyed())return;
+        if(profile==null||Profiles.getSelectedProfile()!=profile||!profile.getRepository().hasVersion(id)){
+            Toast.makeText(activity,"O perfil mudou. Entre novamente pelo código.",Toast.LENGTH_LONG).show();return;
+        }
+        profile.setSelectedVersion(id);
+        MainActivity.getInstance().launchPocoSession("ip",address,"");
+    }
+
+    /** Strict pack format: exact Forge and exact JARs; no world, scripts, credentials or unrelated overrides. */
+    private static void validateArchive(File file,JSONObject expected)throws Exception {
+        Map<String,String> required=validate(expected);
+        Map<String,Long> sizes=new HashMap<>();
+        JSONArray list=expected.getJSONArray("mods");
+        for(int i=0;i<list.length();i++){
+            JSONObject mod=list.getJSONObject(i);sizes.put(mod.getString("name"),mod.getLong("bytes"));
+        }
+        Set<String> names=new HashSet<>();
+        Set<String> seen=new HashSet<>();
+        long expanded=0;boolean manifestSeen=false;
+        try(ZipFile zip=new ZipFile(file)){
+            Enumeration<? extends ZipEntry> entries=zip.entries();
+            while(entries.hasMoreElements()){
+                ZipEntry entry=entries.nextElement();String path=entry.getName();
+                if(!names.add(path)||names.size()>505)throw new IOException("Entradas ZIP inválidas.");
+                if(entry.isDirectory()){
+                    if(!path.equals("overrides/")&&!path.equals("overrides/mods/"))throw new IOException("Diretório não permitido.");
+                    continue;
+                }
+                long size=entry.getSize();
+                if(size<0||size>MAX_PACK||expanded>MAX_PACK-size)throw new IOException("Pacote expandido excede o limite.");
+                expanded+=size;
+                if(path.equals("manifest.json")){
+                    if(size>262144)throw new IOException("Manifesto ZIP excessivo.");
+                    byte[] data;
+                    try(InputStream in=zip.getInputStream(entry)){data=in.readNBytes(262145);}
+                    if(data.length!=size)throw new IOException("Manifesto ZIP inválido.");
+                    JSONObject mf=new JSONObject(new String(data,StandardCharsets.UTF_8));
+                    JSONObject mc=mf.getJSONObject("minecraft");
+                    JSONArray loaders=mc.getJSONArray("modLoaders");
+                    if(!"minecraftModpack".equals(mf.optString("manifestType"))||mf.optInt("manifestVersion")!=1
+                        ||!"overrides".equals(mf.optString("overrides"))||mf.getJSONArray("files").length()!=0
+                        ||!expected.getString("minecraft").equals(mc.getString("version"))||loaders.length()!=1
+                        ||!("forge-"+expected.getString("forge")).equals(loaders.getJSONObject(0).getString("id")))
+                        throw new IOException("Versão do ZIP diverge do anfitrião.");
+                    manifestSeen=true;continue;
+                }
+                String prefix="overrides/mods/";
+                if(!path.startsWith(prefix))throw new IOException("Arquivo não permitido no pacote.");
+                String name=path.substring(prefix.length());
+                if(!required.containsKey(name)||!seen.add(name)||!Objects.equals(sizes.get(name),size))
+                    throw new IOException("Mod inesperado: "+name);
+                MessageDigest md=MessageDigest.getInstance("SHA-256");
+                long total=0;
+                try(InputStream in=zip.getInputStream(entry)){
+                    byte[] b=new byte[65536];int n;
+                    while((n=in.read(b))!=-1){total+=n;if(total>size)throw new IOException("Mod excede tamanho.");md.update(b,0,n);}
+                }
+                if(total!=size||!required.get(name).equals(sha(md.digest())))throw new IOException("Mod divergente: "+name);
+            }
+        }
+        if(!manifestSeen||!seen.equals(required.keySet()))throw new IOException("Pacote incompleto.");
+    }
+
+    private static void installAndJoin(Activity activity,Profile profile,File file,Modpack pack,JSONObject m) {
+        if(profile==null||Profiles.getSelectedProfile()!=profile||pack==null){
+            file.delete();Toast.makeText(activity,"Perfil indisponível.",Toast.LENGTH_LONG).show();return;
+        }
+        String id="Fold-Sala-"+m.optString("minecraft")+"-"+UUID.randomUUID().toString().substring(0,12);
+        if(profile.getRepository().versionIdConflicts(id)){file.delete();return;}
+        Task<?> install;
+        try{install=ModpackHelper.getInstallTask(profile,file,id,pack);}
+        catch(Exception e){file.delete();Toast.makeText(activity,"Não foi possível preparar a instalação.",Toast.LENGTH_LONG).show();return;}
+        TaskDialog pane=new TaskDialog(activity,new TaskCancellationAction(AppCompatDialog::dismiss));
+        pane.setTitle("Instalando Minecraft, Forge e mods");
+        TaskExecutor executor=install.executor(new TaskListener(){
+            @Override public void onStop(boolean success,TaskExecutor finished){
+                file.delete();
+                if(!success){
+                    activity.runOnUiThread(()->{
+                        if(!activity.isFinishing()&&!activity.isDestroyed())
+                            Toast.makeText(activity,"Instalação incompleta. Nenhuma conexão foi iniciada.",Toast.LENGTH_LONG).show();
+                    });return;
+                }
+                new Thread(()->{
+                    String error=null;
+                    try{
+                        if(compare(profile,id,m,validate(m))!=0)throw new IOException("A instalação não corresponde ao anfitrião.");
+                    }catch(Exception e){error=e.getMessage()==null?"Falha na conferência.":e.getMessage();}
+                    String failure=error;
+                    activity.runOnUiThread(()->{
+                        if(activity.isFinishing()||activity.isDestroyed())return;
+                        if(failure!=null){new AlertDialog.Builder(activity).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
+                        joinVerified(activity,profile,id,m.optString("address"));
+                    });
+                },"PocoSyncVerifyInstalled").start();
+            }
+        });
+        pane.setExecutor(executor);pane.show();executor.start();
     }
 }
