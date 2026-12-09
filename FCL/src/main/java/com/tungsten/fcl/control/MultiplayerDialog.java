@@ -459,11 +459,15 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                 if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK)
                     copyInviteCode(((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
             });
-            ((FCLButton) findViewById(R.id.poco_room_pack)).setText("Convite com pacote");
+            ((FCLButton) findViewById(R.id.poco_room_pack)).setText("Sala de espera / convite");
             findViewById(R.id.poco_room_pack).setOnClickListener(v -> {
                 if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK) {
-                    com.tungsten.fcl.ui.multiplayer.PocoSession.shareInvite(getContext(),
-                            ((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
+                    if (getParent().activity.getIntent().hasExtra("POCO_LOBBY_CODE")) {
+                        com.tungsten.fcl.ui.multiplayer.PocoLobby.showGameLobby(getParent().activity);
+                    } else {
+                        com.tungsten.fcl.ui.multiplayer.PocoSession.shareInvite(getContext(),
+                                ((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
+                    }
                 }
             });
             back = findViewById(R.id.ok_back);

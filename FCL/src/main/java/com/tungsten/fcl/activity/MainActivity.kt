@@ -220,7 +220,11 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                 // 长按版本卡片：就地弹出版本快速切换列表（点击条目切换版本，条目右侧按钮切换并启动）
                 versionCard.setOnLongClickListener {
                     VersionSwitchPopup(this@MainActivity)
-                        .show(binding.versionCard, binding.rightMenu) { id -> launchVersion(id) }
+                        .show(binding.versionCard, binding.rightMenu) { id ->
+                            com.tungsten.fcl.ui.multiplayer.PocoSession.clear()
+                            com.tungsten.fcl.ui.multiplayer.PocoLobby.clearPeerSkins()
+                            launchVersion(id)
+                        }
                     true
                 }
                 goSetting.setOnClickListener(this@MainActivity)
@@ -822,6 +826,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             }
             if (view === start) {
                 com.tungsten.fcl.ui.multiplayer.PocoSession.clear()
+                com.tungsten.fcl.ui.multiplayer.PocoLobby.clearPeerSkins()
                 launchVersion(Profiles.getSelectedVersion())
             }
             if (view === goSetting) {

@@ -151,7 +151,12 @@ public final class PocoLobby {
         Bitmap scaled=Bitmap.createScaledBitmap(h,64,64,false);h.recycle();return scaled;
     }
     public static boolean hasPeerSkins(){return peerSkins.length()>0;}
-    public static void clearPeerSkins(){peerSkins=new JSONArray();}
+    public static void clearPeerSkins(){peerSkins=new JSONArray();activeHost=null;}
+    public static void showGameLobby(Activity a){
+        String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
+        if(code==null||member==null){message(a,"Este mundo foi aberto sem sala de espera.");return;}
+        new Screen(a,new Room(code,member,"",true),true).show();
+    }
     public static void addPeerSkins(YggdrasilServer server,String own){
         JSONArray list=peerSkins;
         for(int i=0;i<list.length();i++){
@@ -181,13 +186,14 @@ public final class PocoLobby {
         },45000);
     }
     private static final class Screen {
-        final Activity a;final Room room;final LinearLayout root,players;final TextView title,status;final Button action,ready;AlertDialog dialog;
+        final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready;AlertDialog dialog;
         JSONObject last;boolean busy;boolean stopped;String mode="";
         final Runnable tick=this::refresh;
-        Screen(Activity a,Room r){
-            this.a=a;room=r;root=column(a);title=new TextView(a);title.setTextSize(23);root.addView(title);
+        Screen(Activity a,Room r){this(a,r,false);}
+        Screen(Activity a,Room r,boolean inGame){
+            this.a=a;room=r;this.inGame=inGame;root=column(a);title=new TextView(a);title.setTextSize(23);root.addView(title);
             status=new TextView(a);root.addView(status);players=new LinearLayout(a);players.setOrientation(LinearLayout.VERTICAL);root.addView(players);
-            action=button("Entrar no mundo",this::enter);root.addView(action);
+            action=button("Entrar no mundo",this::enter);root.addView(action);if(inGame)action.setVisibility(View.GONE);
             ready=button("Pronto",()->change("ready",obj("ready",true)));root.addView(ready);
             root.addView(button("Copiar código",()->{ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");}));
         }
@@ -196,7 +202,7 @@ public final class PocoLobby {
             ScrollView scroll=new ScrollView(a);scroll.addView(root);
             dialog=new AlertDialog.Builder(a).setTitle("Sala de espera").setView(scroll)
                 .setNeutralButton("Voltar ao menu",(d,w)->{})
-                .setNegativeButton("Sair da sala",(d,w)->leave()).create();
+                .setNegativeButton(inGame?"Fechar":"Sair da sala",(d,w)->{if(!inGame)leave();}).create();
             dialog.setOnDismissListener(d->{stopped=true;UI.removeCallbacks(tick);});
             dialog.show();refresh();
         }
@@ -228,7 +234,7 @@ public final class PocoLobby {
                 }
                 players.addView(row);
             }
-            if(room.owner&&"cloud".equals(mode)){
+            if(!inGame&&room.owner&&"cloud".equals(mode)){
                 players.addView(button("Gerenciar servidor",()->PocoCloudHost.show(a)));
                 players.addView(button("Publicar IP do servidor",this::publishAddress));
             }
@@ -259,7 +265,11 @@ public final class PocoLobby {
                 .setNegativeButton("Cancelar",null).show();
         }
         void leave(){
-            async(a,"leave",auth(room),v->{if(v!=null){prefs(a).edit().clear().apply();activeHost=null;clearPeerSkins();message(a,"Você saiu da sala. O servidor dedicado não foi desligado.");}},false);
+            async(a,"leave",auth(room),v->{if(v!=null){
+                if(!(room.owner&&"cloud".equals(mode)))prefs(a).edit().clear().apply();
+                clearPeerSkins();
+                message(a,"cloud".equals(mode)?"Você saiu. O servidor dedicado não recebeu comando de desligamento.":"Você saiu da sala.");
+            }},false);
         }
     }
 }
