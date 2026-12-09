@@ -53,6 +53,7 @@ public final class PocoRuntimePolicy {
     /** Conservative opt-in adaptation based on presented frames, not server tick rate. */
     public static final class FrameBudget {
         private int level, low, good, severe;
+        private static final int RECOVERY_SAMPLES = 18;
         public void observe(double fps) {
             if (!Double.isFinite(fps) || fps < 1 || fps > 240) { pause(); return; }
             if (fps < 15) {
@@ -64,7 +65,7 @@ public final class PocoRuntimePolicy {
                 if (++low >= 3) { if (level < 2) level++; low=0; }
             } else if (fps >= 29) {
                 low=0; severe=0;
-                if (++good >= 12) { level=Math.max(0,level-1); good=0; }
+                if (++good >= RECOVERY_SAMPLES) { level=Math.max(0,level-1); good=0; }
             } else { pause(); }
         }
         public void pause() { low=0; good=0; severe=0; }

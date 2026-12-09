@@ -84,9 +84,10 @@ public class UpdateDialog extends FCLDialog implements View.OnClickListener {
         positive.setOnClickListener(this);
         negative.setOnClickListener(this);
         netdisk.setOnClickListener(this);
+        netdisk.setText("GitHub Releases");
 
         positive.setOnLongClickListener(view -> {
-            AndroidUtilKt.openLink(getContext(),"https://github.com/FCL-Team/FoldCraftLauncher/releases/latest");
+            AndroidUtilKt.openLink(getContext(), version.getNetdiskUrl());
             return true;
         });
 
@@ -122,6 +123,12 @@ public class UpdateDialog extends FCLDialog implements View.OnClickListener {
                     task.setName("FoldCraftLauncher");
                     return task.whenComplete(Schedulers.androidUIThread(), exception -> {
                         if (exception == null) {
+                            File apk = new File(FCLPath.CACHE_DIR, "FoldCraftLauncher.apk");
+                            if (!PocoReleaseFeed.validApk(getContext(), apk, version.getVersionCode())) {
+                                apk.delete();
+                                android.widget.Toast.makeText(getContext(), "APK incompatível, versão ou assinatura inválida. Atualização cancelada.", android.widget.Toast.LENGTH_LONG).show();
+                                return;
+                            }
                             Intent intent = new Intent(Intent.ACTION_VIEW);
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                             Uri apkUri = FileProvider.getUriForFile(getContext(), getContext().getString(com.tungsten.fcl.R.string.file_browser_provider), new File(FCLPath.CACHE_DIR, "FoldCraftLauncher.apk"));

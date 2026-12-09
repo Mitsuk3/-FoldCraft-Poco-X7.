@@ -86,6 +86,8 @@ public class MultiplayerUI extends FCLCommonUI implements View.OnClickListener, 
         extraLayout.setVisibility(switchMultiplayer.isChecked() ? View.VISIBLE : View.GONE);
         shareLog.setOnClickListener(this);
         findViewById(R.id.poco_create_host).setOnClickListener(v -> PocoSession.host(getContext()));
+        findViewById(R.id.poco_sidebar_create).setOnClickListener(v -> PocoSession.host(getContext()));
+        findViewById(R.id.poco_sidebar_join).setOnClickListener(v -> PocoSession.join(getContext(), false));
         findViewById(R.id.poco_cloud_host).setOnClickListener(v -> PocoLobby.resumeOrCreate(getContext()));
         findViewById(R.id.poco_join_code).setOnClickListener(v -> PocoSession.join(getContext(), false));
         findViewById(R.id.poco_join_ip).setOnClickListener(v -> PocoSession.join(getContext(), true));

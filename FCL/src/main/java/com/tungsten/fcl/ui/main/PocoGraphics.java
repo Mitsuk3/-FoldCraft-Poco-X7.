@@ -46,7 +46,7 @@ public final class PocoGraphics {
         }
         String[] choices = {"Mais FPS — 60 FPS, 60%, 4 chunks", "Estabilidade — 30 FPS, 70%, 6 chunks",
                 "Economia — 30 FPS, 55%, 4 chunks", "Proteção térmica automática", "Chunks em thread separada (Forge)",
-                "Carregamento prioritário — 30 FPS, 65% adaptável, 3 chunks"};
+                "Carregamento prioritário — 30 FPS, 65% adaptável, 3 chunks", "JoJo Forge — 30 FPS, 60% adaptável, 3 chunks"};
         new AlertDialog.Builder(context).setTitle("Desempenho — Poco X7")
                 .setItems(choices, (dialog, index) -> {
                     if (index == 3) {
@@ -58,10 +58,10 @@ public final class PocoGraphics {
                         return;
                     }
                     PocoGraphicsPolicy.Preset preset = index == 5
-                            ? PocoGraphicsPolicy.Preset.LOADING : PocoGraphicsPolicy.Preset.values()[index];
+                            ? PocoGraphicsPolicy.Preset.LOADING : index == 6 ? PocoGraphicsPolicy.Preset.JOJO : PocoGraphicsPolicy.Preset.values()[index];
                     new AlertDialog.Builder(context).setTitle("Aplicar perfil?")
                             .setMessage("Para Minecraft 1.15.2. Seleciona Krypton Wrapper (OpenGL), reduz detalhes gráficos e altera a escala global do jogo. Desativa resolução fixa e a solicitação de taxa máxima da tela. Mantém mods, controles e mundos. Ativa a proteção térmica automática, que pode ser desligada no menu Desempenho. As configurações anteriores são copiadas antes da primeira alteração."
-                                    + (preset == PocoGraphicsPolicy.Preset.LOADING ? "\n\nUsa resolução adaptável de 45–65%, 3 chunks, mipmaps desligados e tenta ativar atualizações de terreno em thread separada no Forge, caso a configuração já exista. Se houver falhas gráficas, desative a opção pelo menu Desempenho." : (preset == PocoGraphicsPolicy.Preset.FPS ? "\n\nA resolução também poderá cair até 45% durante quedas graves de FPS." : "")))
+                                    + (preset == PocoGraphicsPolicy.Preset.LOADING ? "\n\nUsa resolução adaptável de 45–65%, 3 chunks, mipmaps desligados e tenta ativar atualizações de terreno em thread separada no Forge, caso a configuração já exista. Se houver falhas gráficas, desative a opção pelo menu Desempenho." : (preset == PocoGraphicsPolicy.Preset.FPS ? "\n\nA resolução também poderá cair até 45% durante quedas graves de FPS." : preset == PocoGraphicsPolicy.Preset.JOJO ? "\n\nPerfil JoJo: partículas mínimas do Minecraft, mipmaps desligados, resolução adaptável e três chunks. Efeitos próprios do mod podem ignorar as opções; não altera poderes nem IA." : "")))
                             .setPositiveButton("Aplicar", (d, w) -> apply(activity, profile, version, preset))
                             .setNegativeButton("Cancelar", null).show();
                 }).setNegativeButton("Cancelar", null).show();
@@ -100,7 +100,7 @@ public final class PocoGraphics {
                 }
                 // Every explicitly selected Poco preset receives thermal protection; users may disable it in Performance.
                 settings.put("pocoThermal", true);
-                settings.put("pocoAdaptive", preset == PocoGraphicsPolicy.Preset.LOADING || preset == PocoGraphicsPolicy.Preset.FPS);
+                settings.put("pocoAdaptive", preset == PocoGraphicsPolicy.Preset.LOADING || preset == PocoGraphicsPolicy.Preset.FPS || preset == PocoGraphicsPolicy.Preset.JOJO);
                 byte[] newOptions = (String.join("\n", PocoGraphicsPolicy.mergeOptions(oldOptions, preset)) + "\n")
                         .getBytes(StandardCharsets.UTF_8);
                 byte[] newMenu = settings.toString(2).getBytes(StandardCharsets.UTF_8);

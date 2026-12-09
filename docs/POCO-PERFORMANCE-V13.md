@@ -1,0 +1,7 @@
+# V0.13 — Fold Craft Poco X7
+
+- Atualizador consulta exclusivamente releases publicados deste fork, ARM64. Aviso na abertura/retorno do launcher (intervalo de 5 minutos). Download pelo fluxo existente, validação de pacote, assinatura e versionCode antes do instalador Android. Não é push com o app fechado.
+- Build ARM64 publica release após compilar, usando o mesmo pacote e chave debug das versões anteriores. Instalação exige confirmação do Android; não desinstale a versão atual.
+- Multiplayer: botões Criar sala e Entrar por código visíveis também na coluna lateral e ações prioritárias no topo da página; preserva tutoriais, lobby e P2P/servidor. Servidor dedicado precisa existir; backend e duração não alterados.
+- Perfil JoJo Forge: limite de 30 FPS, resolução 60% adaptável, três chunks, partículas mínimas do Minecraft, mipmap zero e proteção térmica. Configurações explícitas, sem alterar mundos ou mod. Recuperação adaptativa mais lenta (90 s por etapa).
+- Pendente: medir FPS, RAM e TPS no aparelho; obter fonte Forge do JoJo para otimizar IA, modelos, animações, efeitos, estruturas e processamento dos 71 Stands. Não modifica o JAR. Hotbar personalizada e conexão real ainda precisam de validação.

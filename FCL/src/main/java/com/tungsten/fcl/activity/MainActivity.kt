@@ -593,6 +593,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     override fun onResume() {
         super.onResume()
         _uiManager?.onResume()
+        if (_uiManager != null) UpdateChecker.getInstance().checkAuto(this).start()
         if (shouldPlayVideo() && !binding.videoView.isPlaying) {
             binding.videoView.seekTo(videoPosition)
             binding.videoView.start()

@@ -12,6 +12,9 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build for ${{matrix.arch}}
@@ -56,3 +59,24 @@ jobs:
           name: app-${{matrix.arch}}
           path: FCL/build/outputs/apk/*/*
         #  retention-days: 1
+
+      - name: Publish Poco ARM64 update
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/poco-sync-prebuild' && matrix.arch == 'arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(awk '$1 == "versionName" && $2 == "=" {gsub(/"/,"",$3); print $3; exit}' FCL/build.gradle.kts)
+          code=$(awk '$1 == "versionCode" && $2 == "=" {print $3; exit}' FCL/build.gradle.kts)
+          test -n "$version" && test -n "$code"
+          tag="poco-v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo 'Version already published; increment versionCode and versionName for a new release.'
+            exit 0
+          fi
+          mapfile -t apks < <(find FCL/build/outputs/apk -type f -name '*arm64-v8a.apk')
+          test "${#apks[@]}" -eq 1
+          apk="fold-craft-poco-$code-arm64-v8a.apk"
+          cp "${apks[0]}" "$apk"
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Fold Craft Poco X7 V$version" --notes-file docs/POCO-PERFORMANCE-V13.md

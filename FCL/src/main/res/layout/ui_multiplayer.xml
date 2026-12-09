@@ -121,6 +121,18 @@
 
         </androidx.appcompat.widget.LinearLayoutCompat>
 
+        <com.tungsten.fcllibrary.component.view.FCLButton
+            android:id="@+id/poco_sidebar_create"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Criar sala"
+            app:ripple="true" />
+        <com.tungsten.fcllibrary.component.view.FCLButton
+            android:id="@+id/poco_sidebar_join"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Entrar por código"
+            app:ripple="true" />
         <View
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -199,6 +211,27 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" >
 
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_create_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Criar sala (P2P ou servidor)"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_cloud_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Minha sala de espera"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_join_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Entrar por código"
+                    app:ripple="true" />
             <com.tungsten.fcllibrary.component.view.FCLLinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -261,27 +294,6 @@
 
             </com.tungsten.fcllibrary.component.view.FCLLinearLayout>
 
-                <com.tungsten.fcllibrary.component.view.FCLButton
-                    android:id="@+id/poco_create_host"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Criar host (P2P ou servidor)"
-                    app:ripple="true" />
-                <com.tungsten.fcllibrary.component.view.FCLButton
-                    android:id="@+id/poco_cloud_host"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Minha sala de espera"
-                    app:ripple="true" />
-                <com.tungsten.fcllibrary.component.view.FCLButton
-                    android:id="@+id/poco_join_code"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Entrar por código"
-                    app:ripple="true" />
                 <com.tungsten.fcllibrary.component.view.FCLButton
                     android:id="@+id/poco_join_ip"
                     android:layout_width="match_parent"

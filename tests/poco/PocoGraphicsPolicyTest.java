@@ -35,6 +35,9 @@ public final class PocoGraphicsPolicyTest {
         }
         check(PocoGraphicsPolicy.Preset.LOADING.chunks==3);
         check(PocoGraphicsPolicy.options(PocoGraphicsPolicy.Preset.LOADING).get("mipmapLevels").equals("0"));
+        check(PocoGraphicsPolicy.Preset.JOJO.chunks==3);
+        check(PocoGraphicsPolicy.options(PocoGraphicsPolicy.Preset.JOJO).get("particles").equals("2"));
+        check(PocoGraphicsPolicy.options(PocoGraphicsPolicy.Preset.JOJO).get("mipmapLevels").equals("0"));
         System.out.println("Passed "+checks+" checks");
     }
 }
