@@ -1040,23 +1040,47 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     private final android.os.Handler pocoHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final com.tungsten.fcl.ui.main.PocoRuntimePolicy.Thermal pocoThermal =
             new com.tungsten.fcl.ui.main.PocoRuntimePolicy.Thermal();
+    private final com.tungsten.fcl.ui.main.PocoRuntimePolicy.FrameBudget pocoFrames =
+            new com.tungsten.fcl.ui.main.PocoRuntimePolicy.FrameBudget();
+    private long pocoSampleAt;
+    private int pocoPresented;
+    public void pocoFramePresented() {
+        if (pocoForeground && menuSetting != null && menuSetting.isPocoAdaptive()
+                && cursorModeProperty.get() == FCLBridge.CursorDisabled) pocoPresented++;
+    }
+    private double pocoEffectiveScale(double base) {
+        double target = menuSetting.isPocoThermal() ? pocoThermal.effectiveScale(base) : base;
+        if (menuSetting.isPocoAdaptive()) target = Math.min(target, pocoFrames.scale(base));
+        return target;
+    }
     private final Runnable pocoThermalCheck = new Runnable() {
         @Override
         public void run() {
             if (!pocoForeground || isSimulated() || !graphicOutput || menuSetting == null
-                    || !menuSetting.isPocoThermal() || android.os.Build.VERSION.SDK_INT < 29
+                    || (!menuSetting.isPocoThermal() && !menuSetting.isPocoAdaptive())
                     || activity.isFinishing() || activity.isDestroyed()) {
                 return;
             }
-            android.os.PowerManager power = (android.os.PowerManager) activity.getSystemService(android.content.Context.POWER_SERVICE);
-            if (power != null) {
-                pocoThermal.update(power.getCurrentThermalStatus(), android.os.SystemClock.elapsedRealtime());
-                double target = pocoThermal.effectiveScale(menuSetting.getWindowScale());
-                if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
-                        && fclBridge.getSurfaceTexture() != null
-                        && Math.abs(fclBridge.getScaleFactor() - target) > 0.001) {
-                    refreshWindowsSize(menuSetting.getWindowScale());
-                }
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (menuSetting.isPocoThermal() && android.os.Build.VERSION.SDK_INT >= 29) {
+                android.os.PowerManager power = (android.os.PowerManager) activity.getSystemService(android.content.Context.POWER_SERVICE);
+                if (power != null) pocoThermal.update(power.getCurrentThermalStatus(), now);
+            }
+            long duration = now - pocoSampleAt;
+            if (menuSetting.isPocoAdaptive() && cursorModeProperty.get() == FCLBridge.CursorDisabled
+                    && activity.hasWindowFocus() && !FCLBridge.FORCE_RESOLUTION && fclBridge != null
+                    && !fclBridge.isSurfaceDestroyed() && duration >= 4000 && duration <= 8000 && pocoSampleAt != 0) {
+                pocoFrames.observe(pocoPresented * 1000.0 / duration);
+            } else {
+                pocoFrames.pause();
+            }
+            pocoSampleAt = now;
+            pocoPresented = 0;
+            double target = pocoEffectiveScale(menuSetting.getWindowScale());
+            if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
+                    && fclBridge.getSurfaceTexture() != null
+                    && Math.abs(fclBridge.getScaleFactor() - target) > 0.001) {
+                refreshWindowsSize(menuSetting.getWindowScale());
             }
             pocoHandler.postDelayed(this, 5000L);
         }
@@ -1065,7 +1089,9 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     private void startPocoThermal() {
         pocoHandler.removeCallbacks(pocoThermalCheck);
         if (pocoForeground && !isSimulated() && graphicOutput && menuSetting != null
-                && menuSetting.isPocoThermal() && android.os.Build.VERSION.SDK_INT >= 29) {
+                && (menuSetting.isPocoThermal() || menuSetting.isPocoAdaptive())) {
+            pocoSampleAt = 0;
+            pocoPresented = 0;
             pocoHandler.post(pocoThermalCheck);
         }
     }
@@ -1073,6 +1099,9 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     public void stopPocoThermal() {
         pocoForeground = false;
         pocoThermal.pauseObservation();
+        pocoFrames.pause();
+        pocoSampleAt = 0;
+        pocoPresented = 0;
         pocoHandler.removeCallbacks(pocoThermalCheck);
     }
 
@@ -1111,6 +1140,9 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
                 return;
             lastCursorMode = mode;
             this.cursorModeProperty.set(mode);
+            pocoFrames.pause();
+            pocoSampleAt = 0;
+            pocoPresented = 0;
             // 模式切换只重对齐来源，不补发鼠标键释放：按住中的键等来源自身抬起时再释放，
             // 抢先释放会打断「按住某键」的交互（如机械动力数值设置界面松开右键才确认）；
             // 手动捕获接管同步回归自动管理
@@ -1733,8 +1765,8 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     }
 
     private void refreshWindowsSize(double factor) {
-        if (menuSetting.isPocoThermal() && !FCLBridge.FORCE_RESOLUTION) {
-            factor = pocoThermal.effectiveScale(factor);
+        if (!FCLBridge.FORCE_RESOLUTION) {
+            factor = pocoEffectiveScale(factor);
         }
         int screenWidth = AndroidUtilKt.getScreenWidth();
         int screenHeight = AndroidUtilKt.getScreenHeight();
@@ -1746,6 +1778,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
                 width = FCLBridge.FORCE_RESOLUTION_WIDTH;
                 height = FCLBridge.FORCE_RESOLUTION_HEIGHT;
             }
+            if (width <= 0 || height <= 0 || fclBridge.isSurfaceDestroyed() || fclBridge.getSurfaceTexture() == null) return;
             fclBridge.getSurfaceTexture().setDefaultBufferSize(width, height);
             fclBridge.pushEventWindow(width, height);
             // SDL 窗口尺寸不消费 GLFW 窗口事件，调整缩放等不改视图尺寸的变化须显式同步 SDL 分辨率；

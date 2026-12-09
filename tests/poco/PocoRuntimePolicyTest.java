@@ -37,6 +37,17 @@ public final class PocoRuntimePolicyTest {
         check(!unknown.update(0,61000));
         check(!unknown.update(0,120999));
         check(unknown.update(0,121000));
+        PocoRuntimePolicy.FrameBudget frames=new PocoRuntimePolicy.FrameBudget();
+        near(frames.scale(.65),.65);
+        frames.observe(20);frames.observe(20);near(frames.scale(.65),.65);
+        frames.pause();frames.observe(20);frames.observe(20);frames.observe(20);near(frames.scale(.65),.585);
+        for(int i=0;i<3;i++)frames.observe(19);
+        near(frames.scale(.65),.52);near(frames.scale(.55),.50);near(frames.scale(.4),.4);
+        for(int i=0;i<11;i++)frames.observe(30);
+        near(frames.scale(.65),.52);frames.observe(30);near(frames.scale(.65),.585);
+        for(int i=0;i<12;i++)frames.observe(30);
+        near(frames.scale(.65),.65);
+        frames.observe(0);frames.observe(Double.NaN);near(frames.scale(.65),.65);
         List<String> input=Arrays.asList("# config","[client] # section","  alwaysSetupTerrainOffThread = false # keep","other = true","[other]","alwaysSetupTerrainOffThread = false");
         List<String> on=PocoRuntimePolicy.threadedTerrain(input,true);
         check(on.get(2).equals("  alwaysSetupTerrainOffThread = true # keep"));

@@ -15,7 +15,7 @@ public final class PocoGraphicsPolicy {
         FPS(60, 0.60, 4, 0),
         STABLE(30, 0.70, 6, 2),
         ECO(30, 0.55, 4, 0),
-        LOADING(30, 0.65, 4, 0);
+        LOADING(30, 0.65, 3, 0);
 
         public final int fps;
         public final double scale;
@@ -50,7 +50,7 @@ public final class PocoGraphicsPolicy {
         map.put("ao", "0");
         map.put("particles", "1");
         map.put("entityShadows", "false");
-        map.put("mipmapLevels", "2");
+        map.put("mipmapLevels", preset == Preset.LOADING ? "0" : "2");
         return map;
     }
 

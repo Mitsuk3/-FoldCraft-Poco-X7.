@@ -317,6 +317,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         applyMaxRefreshRatePolicy();
         if (isRunning) {
             fclBridge.setSurfaceTexture(surfaceTexture);
+            fclBridge.setSurfaceDestroyed(false);
             CallbackBridge.setupBridgeWindow(nativeSurface);
             SdlBridge.prepareSurface(this, nativeSurface, (ViewGroup) textureView.getParent(), this);
             // surface 重建后新 SurfaceTexture 的 buffer 回落视图尺寸,须按当前模式恢复渲染尺寸并
@@ -356,9 +357,11 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surfaceTexture, int i, int i1) {
+        if (surfaceTexture == null || fclBridge.isSurfaceDestroyed() || i <= 0 || i1 <= 0) return;
         int[] size = resolveWindowSize(i, i1);
         int width = size[0];
         int height = size[1];
+        if (width <= 0 || height <= 0) return;
         surfaceTexture.setDefaultBufferSize(width, height);
         CallbackBridge.windowWidth = width;
         CallbackBridge.windowHeight = height;
@@ -382,6 +385,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
         if (menuType == MenuType.GAME) {
+            ((GameMenu) menu).pocoFramePresented();
             ((GameMenu) menu).captureMagnifierFrame();
         }
         if (output == 1) {

@@ -33,6 +33,8 @@ public final class PocoGraphicsPolicyTest {
             check(out.equals(PocoGraphicsPolicy.mergeOptions(out,p)));
             check(PocoGraphicsPolicy.mergeOptions(java.util.Collections.emptyList(),p).size()==10);
         }
+        check(PocoGraphicsPolicy.Preset.LOADING.chunks==3);
+        check(PocoGraphicsPolicy.options(PocoGraphicsPolicy.Preset.LOADING).get("mipmapLevels").equals("0"));
         System.out.println("Passed "+checks+" checks");
     }
 }
