@@ -105,6 +105,9 @@ public class UpdateChecker {
                 if (showAlert) {
                     Schedulers.androidUIThread().execute(() -> Toast.makeText(context, context.getString(R.string.update_not_exist), Toast.LENGTH_SHORT).show());
                 }
+            } catch (Exception e) {
+                android.util.Log.w("PocoUpdater", "Unable to check release feed", e);
+                if (showAlert) Schedulers.androidUIThread().execute(() -> Toast.makeText(context, "Não foi possível consultar as atualizações. Tente novamente.", Toast.LENGTH_LONG).show());
             } finally {
                 checking.set(false);
             }
@@ -122,10 +125,15 @@ public class UpdateChecker {
         }
     }
 
+    private UpdateDialog visibleUpdate;
+
     private void showUpdateDialog(Context context, RemoteVersion version) {
         Schedulers.androidUIThread().execute(() -> {
             if (context instanceof android.app.Activity activity && (activity.isFinishing() || activity.isDestroyed())) return;
+            if (visibleUpdate != null && visibleUpdate.isShowing()) return;
             UpdateDialog dialog = new UpdateDialog(context, version);
+            visibleUpdate = dialog;
+            dialog.setOnDismissListener(d -> { if (visibleUpdate == dialog) visibleUpdate = null; });
             dialog.show();
         });
     }

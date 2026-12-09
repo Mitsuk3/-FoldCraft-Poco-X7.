@@ -134,9 +134,12 @@ public final class PocoLobby {
         p2p.setText("P2P — LAN virtual");cloud.setText("Servidor — permanece ativo quando você sai");
         types.addView(p2p);types.addView(cloud);types.check(p2p.getId());form.addView(types);
         CheckBox share=share(a);form.addView(share);
-        new AlertDialog.Builder(a).setTitle("Criar host").setView(form)
-            .setMessage("A sala usa apenas um apelido. O servidor dedicado precisa estar configurado; P2P executa o mundo no seu aparelho.")
-            .setPositiveButton("Criar sala",(d,w)->{
+        TextView info=new TextView(a);info.setText("Use um apelido. P2P roda no aparelho; servidor dedicado precisa estar configurado.");
+        form.addView(info,0);
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(form);
+        AlertDialog createDialog=new AlertDialog.Builder(a).setTitle("Criar host").setView(scroll)
+            .setPositiveButton("Criar sala",null).setNegativeButton("Cancelar",null).create();
+        createDialog.setOnShowListener(d->createDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 String n=nick.getText().toString().trim(),room=name.getText().toString().trim();
                 if(!n.matches("[A-Za-z0-9_]{1,16}")||room.isEmpty()||room.length()>48){
                     message(a,"Confira o apelido e o nome da sala.");return;}
@@ -145,8 +148,10 @@ public final class PocoLobby {
                 JSONObject b=identity(n,share.isChecked());try{
                     b.put("name",room).put("mode",mode);}catch(JSONException e){
                     return;}
+                createDialog.dismiss();
                 open(a,"create",b,true);
-            }).setNegativeButton("Cancelar",null).show();
+            }));
+        createDialog.show();
     }
     public static void join(Context c,String code){
         if(!(c instanceof Activity a))return;
@@ -163,7 +168,11 @@ public final class PocoLobby {
     }
     private static void open(Activity a,String op,JSONObject b,boolean owner){
         async(a,op,b,v->{
-            if(v==null)return;Room r=new Room(v.optString("code"),v.optString("member"),v.optString("id"),owner);remember(a,r);new Screen(a,r).show();},false);
+            if(v==null)return;
+            String code=v.optString("code"),member=v.optString("member");
+            if(!code.matches("[0-9]{5}")||!member.matches("[0-9a-f]{48}")){
+                message(a,"O serviço não retornou um código de sala válido.");return;}
+            Room r=new Room(code,member,v.optString("id"),owner);remember(a,r);new Screen(a,r).show();},false);
     }
     public static void resumeOrCreate(Context c){
         if(!(c instanceof Activity a))return;Room r=saved(a);if(r==null)create(a);else new Screen(a,r).show();}
@@ -299,7 +308,9 @@ public final class PocoLobby {
                 status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);return;}
             mode=v.optString("mode");
             title.setText(v.optString("name")+"  •  "+room.code);
-            status.setText(("p2p".equals(mode)?"P2P — LAN virtual":"Servidor dedicado")+" | "+("world".equals(v.optString("phase"))?"Mundo publicado":"Aguardando mundo"));
+            long expiry=v.optLong("expiresAt",0);
+            String lifetime=expiry>System.currentTimeMillis()?" | Convite até "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(expiry)):"";
+            status.setText(("p2p".equals(mode)?"P2P — LAN virtual":"Servidor dedicado")+" | "+("world".equals(v.optString("phase"))?"Mundo publicado":"Aguardando mundo")+lifetime);
             JSONArray list=v.optJSONArray("players");if(list==null)list=new JSONArray();
             for(int i=0;i<list.length();i++){
                 JSONObject p=list.optJSONObject(i);if(p==null)continue;

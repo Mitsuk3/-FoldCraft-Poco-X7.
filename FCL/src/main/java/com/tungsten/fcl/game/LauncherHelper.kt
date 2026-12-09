@@ -226,7 +226,8 @@ class LauncherHelper(
 
         unpackBuiltinJars()
 
-        if (gameVersion.isPresent) {
+        // The fix only touches pre-1.6 Forge jars. Modern Forge need not schedule or scan this task.
+        if (gameVersion.isPresent && GameVersionNumber.compare(gameVersion.get(), "1.6") < 0) {
             runTracked(GameVerificationFixTask(dependencyManager, gameVersion.get(), version))
         }
 
@@ -685,12 +686,11 @@ class LauncherHelper(
         // JavaManager 维护的 Java 列表需在主线程读取；Java 名取入口快照，选定与后续检查使用同一值
         return withContext(Dispatchers.Main) {
             val javaName = setting.java
-            val javaVersion =
-                if (javaName == "Auto") suggestedJavaVersion()
-                else JavaManager.getJavaFromVersionName(javaName)
+            val autoSuggested = if (javaName == "Auto") suggestedJavaVersion() else null
+            val javaVersion = autoSuggested ?: JavaManager.getJavaFromVersionName(javaName)
             if (setting.isNotCheckJVM) return@withContext javaVersion
 
-            val suggested = suggestedJavaVersion()
+            val suggested = autoSuggested ?: suggestedJavaVersion()
             if (suggested.getVersion() != -1 &&
                 (javaName == "Auto" || javaVersion.getVersion() == suggested.getVersion())
             ) {

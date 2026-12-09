@@ -50,6 +50,13 @@ public final class PocoRuntimePolicy {
         }
     }
 
+    /** Leave native graphics, OS and launcher headroom; never raise the existing auto allocation. */
+    public static int forgeHeapMiB(int currentMiB, int availableMiB) {
+        if (currentMiB <= 0 || availableMiB <= 0) return currentMiB;
+        int budget = Math.max(1536, Math.min(4096, availableMiB - 1280));
+        return Math.min(currentMiB, (budget / 128) * 128);
+    }
+
     /** Conservative opt-in adaptation based on presented frames, not server tick rate. */
     public static final class FrameBudget {
         private int level, low, good, severe;

@@ -79,4 +79,4 @@ jobs:
           test "${#apks[@]}" -eq 1
           apk="fold-craft-poco-$code-arm64-v8a.apk"
           cp "${apks[0]}" "$apk"
-          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Fold Craft Poco X7 V$version" --notes-file docs/POCO-PERFORMANCE-V13.md
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Fold Craft Poco X7 V$version" --notes-file "docs/POCO-PERFORMANCE-V${version#0.}.md"

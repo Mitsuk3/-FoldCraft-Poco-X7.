@@ -61,7 +61,7 @@ public final class PocoGraphics {
                             ? PocoGraphicsPolicy.Preset.LOADING : index == 6 ? PocoGraphicsPolicy.Preset.JOJO : PocoGraphicsPolicy.Preset.values()[index];
                     new AlertDialog.Builder(context).setTitle("Aplicar perfil?")
                             .setMessage("Para Minecraft 1.15.2. Seleciona Krypton Wrapper (OpenGL), reduz detalhes gráficos e altera a escala global do jogo. Desativa resolução fixa e a solicitação de taxa máxima da tela. Mantém mods, controles e mundos. Ativa a proteção térmica automática, que pode ser desligada no menu Desempenho. As configurações anteriores são copiadas antes da primeira alteração."
-                                    + (preset == PocoGraphicsPolicy.Preset.LOADING ? "\n\nUsa resolução adaptável de 45–65%, 3 chunks, mipmaps desligados e tenta ativar atualizações de terreno em thread separada no Forge, caso a configuração já exista. Se houver falhas gráficas, desative a opção pelo menu Desempenho." : (preset == PocoGraphicsPolicy.Preset.FPS ? "\n\nA resolução também poderá cair até 45% durante quedas graves de FPS." : preset == PocoGraphicsPolicy.Preset.JOJO ? "\n\nPerfil JoJo: partículas mínimas do Minecraft, mipmaps desligados, resolução adaptável e três chunks. Efeitos próprios do mod podem ignorar as opções; não altera poderes nem IA." : "")))
+                                    + (preset == PocoGraphicsPolicy.Preset.LOADING ? "\n\nUsa resolução adaptável de 45–65%, 3 chunks, mipmaps desligados e tenta ativar atualizações de terreno em thread separada no Forge, caso a configuração já exista. Se houver falhas gráficas, desative a opção pelo menu Desempenho." : (preset == PocoGraphicsPolicy.Preset.FPS ? "\n\nA resolução também poderá cair até 45% durante quedas graves de FPS." : preset == PocoGraphicsPolicy.Preset.JOJO ? "\n\nPerfil JoJo: partículas mínimas do Minecraft, mipmaps desligados, resolução adaptável e três chunks. Tenta ativar o processamento de terreno em thread separada se o Forge já tiver essa opção; desative no menu se houver falhas. RAM automática com reserva para Android/GPU. Efeitos próprios do mod podem ignorar as opções; não altera poderes nem IA." : "")))
                             .setPositiveButton("Aplicar", (d, w) -> apply(activity, profile, version, preset))
                             .setNegativeButton("Cancelar", null).show();
                 }).setNegativeButton("Cancelar", null).show();
@@ -76,7 +76,12 @@ public final class PocoGraphics {
             String failure = null;
             try {
                 FCLGameRepository repository = profile.getRepository();
-                String mc = repository.getGameVersion(repository.getVersion(version)).orElse("");
+                com.tungsten.fclcore.game.Version resolved = repository.getVersion(version).resolve(repository);
+                String mc = repository.getGameVersion(resolved).orElse("");
+                boolean forge = resolved.getLibraries().stream().anyMatch(l -> l.getName().startsWith("net.minecraftforge:forge:"));
+                if (preset == PocoGraphicsPolicy.Preset.JOJO && !forge) {
+                    throw new IOException("Selecione Forge 1.15.2 para o perfil JoJo.");
+                }
                 if (!"1.15.2".equals(mc)) {
                     throw new IOException("Este perfil foi preparado apenas para Minecraft 1.15.2.");
                 }
@@ -109,7 +114,7 @@ public final class PocoGraphics {
                 atomicWrite(options, newOptions);
                 atomicWrite(menu, newMenu);
                 // Only the explicitly chosen loading preset enables Forge's experimental terrain thread.
-                if (preset == PocoGraphicsPolicy.Preset.LOADING) {
+                if (forge && (preset == PocoGraphicsPolicy.Preset.LOADING || preset == PocoGraphicsPolicy.Preset.JOJO)) {
                     File config = new File(game, "config/forge-client.toml");
                     if (config.isFile()) {
                         try {

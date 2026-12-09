@@ -427,11 +427,19 @@ public class FCLGameRepository extends DefaultGameRepository {
         // 覆盖指向的渲染器已卸载/禁用时视同无覆盖，回到版本设置
         String rendererOverride = profile.getEffectiveRendererOverride(version);
         String rendererId = rendererOverride != null ? rendererOverride : vs.getRenderer();
+        int freeMemory = MemoryUtils.getFreeDeviceMemory(FCLApp.getAppContext());
         int maxMemory = (int) (getAllocatedMemory(
-                vs.getMaxMemory() * 1024L * 1024L,
-                MemoryUtils.getFreeDeviceMemory(FCLApp.getAppContext()) * 1024L * 1024L,
+                vs.getMaxMemory() * 1024L * 1024L, freeMemory * 1024L * 1024L,
                 vs.isAutoMemory()
         ) / 1024 / 1024);
+        // Opt-out through the existing manual memory setting; explicit JVM flags are retained below.
+        if (vs.isAutoMemory() && com.tungsten.fcl.ui.main.PocoGraphicsPolicy.isPocoX7(android.os.Build.MODEL)) {
+            Version resolved = getVersion(version).resolve(this);
+            if ("1.15.2".equals(getGameVersion(resolved).orElse(""))
+                    && LibraryAnalyzer.analyze(resolved, null).has(LibraryAnalyzer.LibraryType.FORGE)) {
+                maxMemory = com.tungsten.fcl.ui.main.PocoRuntimePolicy.forgeHeapMiB(maxMemory, freeMemory);
+            }
+        }
         LaunchOptions.Builder builder = new LaunchOptions.Builder()
                 .setGameDir(gameDir)
                 .setJava(javaVersion)

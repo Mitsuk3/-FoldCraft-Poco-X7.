@@ -37,6 +37,11 @@ public final class PocoRuntimePolicyTest {
         check(!unknown.update(0,61000));
         check(!unknown.update(0,120999));
         check(unknown.update(0,121000));
+        check(PocoRuntimePolicy.forgeHeapMiB(6000, 6500)==4096);
+        check(PocoRuntimePolicy.forgeHeapMiB(5000, 4800)==3456);
+        check(PocoRuntimePolicy.forgeHeapMiB(3000, 3200)==1920);
+        check(PocoRuntimePolicy.forgeHeapMiB(1024, 800)==1024);
+        check(PocoRuntimePolicy.forgeHeapMiB(2048, 0)==2048);
         PocoRuntimePolicy.FrameBudget frames=new PocoRuntimePolicy.FrameBudget();
         near(frames.scale(.65),.65);
         frames.observe(20);frames.observe(20);near(frames.scale(.65),.65);

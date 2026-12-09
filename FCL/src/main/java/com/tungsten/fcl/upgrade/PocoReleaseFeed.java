@@ -38,7 +38,11 @@ public final class PocoReleaseFeed {
                 if (code <= 0) continue;
                 ArrayList<RemoteVersion.Description> notes = new ArrayList<>();
                 notes.add(new RemoteVersion.Description("pt", r.optString("body", "Nova versão do Fold Craft Poco X7.")));
-                result.add(new RemoteVersion("release", code, tag.substring(6), r.optString("published_at"), notes, url, REPO + "/releases/tag/" + tag));
+                String digest = asset.optString("digest");
+                if (!digest.matches("sha256:[0-9a-fA-F]{64}")) continue;
+                RemoteVersion update = new RemoteVersion("release", code, tag.substring(6), r.optString("published_at"), notes, url, REPO + "/releases/tag/" + tag);
+                update.setSha256(digest.substring(7));
+                result.add(update);
             }
         }
         result.sort(Comparator.comparingInt(RemoteVersion::getVersionCode).reversed());

@@ -16,6 +16,10 @@ public class RemoteVersion {
     private final ArrayList<Description> description;
     private final String url;
     private final String netdiskUrl;
+    private String sha256;
+
+    public String getSha256() { return sha256; }
+    public void setSha256(String value) { sha256 = value; }
 
     public RemoteVersion(String type, int versionCode, String versionName, String date, ArrayList<Description> description, String url, String netdiskUrl) {
         this.type = type;
