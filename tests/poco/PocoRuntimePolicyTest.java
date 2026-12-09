@@ -1,0 +1,37 @@
+package com.tungsten.fcl.ui.main;
+import java.util.Arrays;
+import java.util.List;
+public final class PocoRuntimePolicyTest {
+    private static int checks;
+    private static void check(boolean value) {
+        checks++;
+        if (!value) throw new AssertionError("Check " + checks);
+    }
+    private static void near(double a, double b) { check(Math.abs(a-b)<1e-9); }
+    private static void rejects(List<String> lines) {
+        try { PocoRuntimePolicy.threadedTerrain(lines,true); throw new AssertionError("Accepted invalid config"); }
+        catch (IllegalArgumentException expected) { checks++; }
+    }
+    public static void main(String[] args) {
+        for (int severe=3;severe<=6;severe++) {
+            PocoRuntimePolicy.Thermal t=new PocoRuntimePolicy.Thermal();
+            check(!t.update(0,0)); near(t.effectiveScale(.7),.7);
+            check(t.update(severe,100)); near(t.effectiveScale(.7),.56); near(t.effectiveScale(.6),.5);
+            near(t.effectiveScale(.4),.4); near(t.effectiveScale(1),.8);
+            check(!t.update(severe,5000)); check(!t.update(1,10000)); check(!t.update(1,69999));
+            check(t.update(0,70000)); near(t.effectiveScale(.7),.7);
+            check(t.update(severe,80000)); check(!t.update(1,85000)); check(!t.update(2,140000));
+            check(!t.update(0,145000)); check(!t.update(0,204999)); check(t.update(0,205000));
+        }
+        List<String> input=Arrays.asList("# config","[client] # section","  alwaysSetupTerrainOffThread = false # keep","other = true","[other]","alwaysSetupTerrainOffThread = false");
+        List<String> on=PocoRuntimePolicy.threadedTerrain(input,true);
+        check(on.get(2).equals("  alwaysSetupTerrainOffThread = true # keep"));
+        check(on.get(5).equals(input.get(5)));
+        check(PocoRuntimePolicy.threadedTerrain(on,false).equals(input));
+        check(PocoRuntimePolicy.threadedTerrain(on,true).equals(on));
+        rejects(Arrays.asList("[other]","alwaysSetupTerrainOffThread = false"));
+        rejects(Arrays.asList("[client]","alwaysSetupTerrainOffThread = false","alwaysSetupTerrainOffThread = true"));
+        rejects(Arrays.asList("[client]","alwaysSetupTerrainOffThread = 1"));
+        System.out.println("Runtime policy passed "+checks+" checks");
+    }
+}

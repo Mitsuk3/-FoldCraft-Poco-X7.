@@ -108,6 +108,13 @@ class MenuSetting {
         }
 
     /** 游戏运行时请求系统切到同分辨率最高刷新率档位（关闭则回落系统自适应刷新） */
+    var isPocoThermal: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            changed()
+        }
+
     var isRequestMaxRefreshRate: Boolean = true
         set(value) {
             if (field == value) return
@@ -404,6 +411,7 @@ class MenuSetting {
                 addProperty("autoShowLog", src.isAutoShowLog)
                 addProperty("performanceMode", src.isPerformanceMode)
                 addProperty("requestMaxRefreshRate", src.isRequestMaxRefreshRate)
+                addProperty("pocoThermal", src.isPocoThermal)
                 addProperty("menuPositionX", src.menuPositionX)
                 addProperty("menuPositionY", src.menuPositionY)
                 addProperty("disableGesture", src.isDisableGesture)
@@ -462,6 +470,7 @@ class MenuSetting {
                 ms.isAutoShowLog = json["autoShowLog"]?.asBoolean ?: false
                 ms.isPerformanceMode = json["performanceMode"]?.asBoolean ?: false
                 ms.isRequestMaxRefreshRate = json["requestMaxRefreshRate"]?.asBoolean ?: true
+                ms.isPocoThermal = json["pocoThermal"]?.asBoolean ?: false
                 ms.menuPositionX = json["menuPositionX"]?.asDouble ?: 0.5
                 ms.menuPositionY = json["menuPositionY"]?.asDouble ?: 0.5
                 ms.isDisableGesture = json["disableGesture"]?.asBoolean ?: false

@@ -13,7 +13,8 @@ public final class PocoGraphicsPolicy {
 
     public enum Preset {
         FPS(60, 0.60, 4, 0),
-        STABLE(30, 0.70, 6, 2);
+        STABLE(30, 0.70, 6, 2),
+        ECO(30, 0.55, 4, 0);
 
         public final int fps;
         public final double scale;

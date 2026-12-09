@@ -496,6 +496,9 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onDestroy() {
+        if (menu instanceof GameMenu) {
+            ((GameMenu) menu).stopPocoThermal();
+        }
         DisplayManager displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager != null) {
             displayManager.unregisterDisplayListener(displayListener);

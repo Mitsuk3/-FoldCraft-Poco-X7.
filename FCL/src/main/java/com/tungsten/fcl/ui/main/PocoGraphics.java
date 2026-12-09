@@ -44,9 +44,18 @@ public final class PocoGraphics {
             Toast.makeText(context, "Selecione uma versão instalada.", Toast.LENGTH_LONG).show();
             return;
         }
-        String[] choices = {"Mais FPS — 60 FPS, 60%, 4 chunks", "Estabilidade — 30 FPS, 70%, 6 chunks"};
+        String[] choices = {"Mais FPS — 60 FPS, 60%, 4 chunks", "Estabilidade — 30 FPS, 70%, 6 chunks",
+                "Economia — 30 FPS, 55%, 4 chunks", "Proteção térmica automática", "Chunks em thread separada (Forge)"};
         new AlertDialog.Builder(context).setTitle("Desempenho — Poco X7")
                 .setItems(choices, (dialog, index) -> {
+                    if (index == 3) {
+                        thermalDialog(activity);
+                        return;
+                    }
+                    if (index == 4) {
+                        chunkDialog(activity, profile, version);
+                        return;
+                    }
                     PocoGraphicsPolicy.Preset preset = PocoGraphicsPolicy.Preset.values()[index];
                     new AlertDialog.Builder(context).setTitle("Aplicar perfil?")
                             .setMessage("Para Minecraft 1.15.2. Seleciona Krypton Wrapper (OpenGL), reduz detalhes gráficos e altera a escala global do jogo. Desativa resolução fixa e a solicitação de taxa máxima da tela. Mantém mods, controles e mundos. As configurações anteriores são copiadas antes da primeira alteração.")
@@ -84,7 +93,10 @@ public final class PocoGraphics {
                 settings.put("requestMaxRefreshRate", false);
                 PowerManager manager = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
                 if (manager != null && manager.isSustainedPerformanceModeSupported()) {
-                    settings.put("performanceMode", preset == PocoGraphicsPolicy.Preset.STABLE);
+                    settings.put("performanceMode", preset != PocoGraphicsPolicy.Preset.FPS);
+                }
+                if (preset == PocoGraphicsPolicy.Preset.ECO) {
+                    settings.put("pocoThermal", true);
                 }
                 byte[] newOptions = (String.join("\n", PocoGraphicsPolicy.mergeOptions(oldOptions, preset)) + "\n")
                         .getBytes(StandardCharsets.UTF_8);
@@ -111,6 +123,72 @@ public final class PocoGraphics {
                 }
             });
         }, "PocoGraphicsPreset").start();
+    }
+
+    private static void thermalDialog(Activity activity) {
+        new AlertDialog.Builder(activity).setTitle("Proteção térmica automática")
+                .setMessage("Opcional, no Android 10 ou superior. Durante calor severo, reduz temporariamente a escala em 20%; restaura após 60 segundos de condição leve ou normal. Não altera a resolução fixa nem aumenta uma escala já baixa.")
+                .setPositiveButton("Ativar", (d, w) -> saveThermal(activity, true))
+                .setNeutralButton("Desativar", (d, w) -> saveThermal(activity, false))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private static void saveThermal(Activity activity, boolean enabled) {
+        new Thread(() -> {
+            String result;
+            try {
+                File menu = new File(FCLPath.FILES_DIR, "menu_setting.json");
+                JSONObject settings = menu.isFile()
+                        ? new JSONObject(new String(Files.readAllBytes(menu.toPath()), StandardCharsets.UTF_8))
+                        : new JSONObject();
+                settings.put("pocoThermal", enabled);
+                backup(menu);
+                atomicWrite(menu, settings.toString(2).getBytes(StandardCharsets.UTF_8));
+                result = enabled ? "Proteção térmica ativada para a próxima partida." : "Proteção térmica desativada.";
+            } catch (Exception e) {
+                result = "Não foi possível salvar a proteção térmica.";
+            }
+            String message = result;
+            activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
+        }, "PocoThermalSetting").start();
+    }
+
+    private static void chunkDialog(Activity activity, Profile profile, String version) {
+        new AlertDialog.Builder(activity).setTitle("Atualizações de chunks — Forge")
+                .setMessage("Opção experimental nativa do Forge 1.15.2. Envia atualizações do terreno para a thread de chunks. Pode reduzir picos na renderização, mas mods incompatíveis podem causar falhas. Não muda a geração do mundo. Reinicie o jogo para aplicar.")
+                .setPositiveButton("Ativar", (d, w) -> saveChunks(activity, profile, version, true))
+                .setNeutralButton("Desativar", (d, w) -> saveChunks(activity, profile, version, false))
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    private static void saveChunks(Activity activity, Profile profile, String version, boolean enabled) {
+        new Thread(() -> {
+            String result;
+            try {
+                FCLGameRepository repository = profile.getRepository();
+                com.tungsten.fclcore.game.Version resolved = repository.getVersion(version).resolve(repository);
+                if (!"1.15.2".equals(repository.getGameVersion(resolved).orElse(""))
+                        || resolved.getLibraries().stream().noneMatch(l -> l.getName().startsWith("net.minecraftforge:forge:"))) {
+                    throw new IOException("Selecione Minecraft Forge 1.15.2.");
+                }
+                File config = new File(repository.getRunDirectory(version), "config/forge-client.toml");
+                if (!config.isFile()) {
+                    throw new IOException("Inicie e feche o Forge uma vez para gerar o arquivo de configuração.");
+                }
+                List<String> lines = Files.readAllLines(config.toPath(), StandardCharsets.UTF_8);
+                List<String> changed = PocoRuntimePolicy.threadedTerrain(lines, enabled);
+                File previous = new File(config.getPath() + ".poco-v07.bak");
+                if (!previous.exists()) {
+                    Files.copy(config.toPath(), previous.toPath());
+                }
+                atomicWrite(config, (String.join("\n", changed) + "\n").getBytes(StandardCharsets.UTF_8));
+                result = enabled ? "Atualizações de terreno em thread separada ativadas." : "Atualizações de terreno restauradas ao modo padrão.";
+            } catch (Exception e) {
+                result = e.getMessage() == null ? "Não foi possível alterar a configuração Forge." : e.getMessage();
+            }
+            String message = result;
+            activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show());
+        }, "PocoChunkSetting").start();
     }
 
     private static void backup(File file) throws IOException {

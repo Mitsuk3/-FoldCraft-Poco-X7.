@@ -1013,6 +1013,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
 
     @Override
     public void onPause() {
+        stopPocoThermal();
         if (cursorModeProperty.get() == FCLBridge.CursorDisabled) {
             fclInput.sendKeyEvent(FCLKeycodes.KEY_ESC, true);
             fclInput.sendKeyEvent(FCLKeycodes.KEY_ESC, false);
@@ -1025,6 +1026,8 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
 
     @Override
     public void onResume() {
+        pocoForeground = true;
+        startPocoThermal();
         fclInput.startCaptureWatchdog();
         if (menuSetting != null && menuSetting.isEnableGyroscope() && gyroscope != null) {
             gyroscope.enableSensor();
@@ -1033,11 +1036,50 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
 
     /** 游戏是否已渲染首帧（onGraphicOutput 置位），日志窗自动显隐的阶段判断依据 */
     private boolean graphicOutput = false;
+    private boolean pocoForeground;
+    private final android.os.Handler pocoHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final com.tungsten.fcl.ui.main.PocoRuntimePolicy.Thermal pocoThermal =
+            new com.tungsten.fcl.ui.main.PocoRuntimePolicy.Thermal();
+    private final Runnable pocoThermalCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (!pocoForeground || isSimulated() || !graphicOutput || menuSetting == null
+                    || !menuSetting.isPocoThermal() || android.os.Build.VERSION.SDK_INT < 29
+                    || activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+            android.os.PowerManager power = (android.os.PowerManager) activity.getSystemService(android.content.Context.POWER_SERVICE);
+            if (power != null) {
+                boolean changed = pocoThermal.update(power.getCurrentThermalStatus(), android.os.SystemClock.elapsedRealtime());
+                if (changed && !FCLBridge.FORCE_RESOLUTION && fclBridge != null
+                        && fclBridge.getSurfaceTexture() != null) {
+                    refreshWindowsSize(menuSetting.getWindowScale());
+                }
+            }
+            pocoHandler.postDelayed(this, 5000L);
+        }
+    };
+
+    private void startPocoThermal() {
+        pocoHandler.removeCallbacks(pocoThermalCheck);
+        if (pocoForeground && !isSimulated() && graphicOutput && menuSetting != null
+                && menuSetting.isPocoThermal() && android.os.Build.VERSION.SDK_INT >= 29) {
+            pocoHandler.post(pocoThermalCheck);
+        }
+    }
+
+    public void stopPocoThermal() {
+        pocoForeground = false;
+        pocoHandler.removeCallbacks(pocoThermalCheck);
+    }
 
     @Override
     public void onGraphicOutput() {
         boolean firstFrame = !graphicOutput;
         graphicOutput = true;
+        if (firstFrame) {
+            startPocoThermal();
+        }
         if (firstFrame && !isSimulated() && activity.getIntent().hasExtra("POCO_SESSION_MODE")) {
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) {
@@ -1688,6 +1730,9 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
     }
 
     private void refreshWindowsSize(double factor) {
+        if (menuSetting.isPocoThermal() && !FCLBridge.FORCE_RESOLUTION) {
+            factor = pocoThermal.effectiveScale(factor);
+        }
         int screenWidth = AndroidUtilKt.getScreenWidth();
         int screenHeight = AndroidUtilKt.getScreenHeight();
         if (fclBridge != null) {
