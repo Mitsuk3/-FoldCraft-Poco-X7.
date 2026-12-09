@@ -34,6 +34,8 @@ import java.io.IOException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -96,6 +98,7 @@ public final class GameAssetDownloadTask extends Task<Void> {
 
         int progress = 0;
         int duplicates = 0;
+        final int total = index.getObjects().size();
         Set<String> checked = new HashSet<>();
         for (AssetObject assetObject : index.getObjects().values()) {
             if (isCancelled())
@@ -104,11 +107,20 @@ public final class GameAssetDownloadTask extends Task<Void> {
             // Asset names may alias the same content-addressed file. Verify/download it only once.
             if (!checked.add(assetObject.getHash() + ":" + assetObject.getSize())) {
                 duplicates++;
-                updateProgress(++progress, index.getObjects().size());
+                if ((++progress & 63) == 0) updateProgress(progress, total);
                 continue;
             }
             Path file = dependencyManager.getGameRepository().getAssetObject(version.getId(), assetIndexInfo.getId(), assetObject);
-            boolean download = !Files.isRegularFile(file);
+            boolean download;
+            try {
+                BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+                download = !attributes.isRegularFile() || attributes.size() != assetObject.getSize();
+            } catch (NoSuchFileException e) {
+                download = true;
+            } catch (IOException e) {
+                // Preserve the existing recovery path for inaccessible or missing files.
+                download = !Files.isRegularFile(file);
+            }
             try {
                 if (!download && integrityCheck && !assetObject.validateChecksum(file, true))
                     download = true;
@@ -129,9 +141,10 @@ public final class GameAssetDownloadTask extends Task<Void> {
                 dependencyManager.getCacheRepository().tryCacheFile(file, CacheRepository.SHA1, assetObject.getHash());
             }
 
-            updateProgress(++progress, index.getObjects().size());
+            if ((++progress & 63) == 0) updateProgress(progress, total);
         }
 
+        updateProgressImmediately(1.0);
         Logging.LOG.info("Asset scan: unique=" + checked.size() + ", aliases=" + duplicates
                 + ", missing=" + dependencies.size() + ", cacheExisting=" + cacheExisting);
         if (!dependencies.isEmpty()) {

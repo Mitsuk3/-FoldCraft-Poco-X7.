@@ -30,6 +30,13 @@ public final class PocoRuntimePolicyTest {
         check(!paused.update(0,100000));
         check(!paused.update(0,159999));
         check(paused.update(0,160000));
+        PocoRuntimePolicy.Thermal unknown = new PocoRuntimePolicy.Thermal();
+        check(unknown.update(3,0));
+        check(!unknown.update(0,1000));
+        check(!unknown.update(-1,60000));
+        check(!unknown.update(0,61000));
+        check(!unknown.update(0,120999));
+        check(unknown.update(0,121000));
         List<String> input=Arrays.asList("# config","[client] # section","  alwaysSetupTerrainOffThread = false # keep","other = true","[other]","alwaysSetupTerrainOffThread = false");
         List<String> on=PocoRuntimePolicy.threadedTerrain(input,true);
         check(on.get(2).equals("  alwaysSetupTerrainOffThread = true # keep"));

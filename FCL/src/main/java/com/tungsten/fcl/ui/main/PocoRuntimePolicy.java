@@ -15,6 +15,8 @@ public final class PocoRuntimePolicy {
 
         public boolean update(int status, long now) {
             if (status < 0 || status > 6) {
+                // An unknown reading cannot prove continuous cooling.
+                coolSince = -1;
                 return false;
             }
             if (status >= 3) {
