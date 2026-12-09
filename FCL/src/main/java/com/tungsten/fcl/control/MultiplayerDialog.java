@@ -479,7 +479,7 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
             });
             ((FCLTextView) findViewById(R.id.info_text)).stringProperty().bind(Bindings.createStringBinding(() -> {
                 if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK)
-                    return ((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode();
+                    return com.tungsten.fcl.ui.multiplayer.PocoLobby.displayInvite(getParent().activity, ((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
                 return "";
             }, Terracotta.stateProperty()));
             ((FCLTextView) findViewById(R.id.ok_text)).setText(getContext().getString(R.string.terracotta_status_host_ok));
@@ -523,7 +523,7 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
 
         private void copyInviteCode(String code) {
             ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("invite_code", code));
+            cm.setPrimaryClip(ClipData.newPlainText("invite_code", com.tungsten.fcl.ui.multiplayer.PocoLobby.displayInvite(getParent().activity, code)));
             Toast.makeText(getContext(), getContext().getString(R.string.terracotta_status_host_ok_code_copy_toast), Toast.LENGTH_SHORT).show();
         }
     }

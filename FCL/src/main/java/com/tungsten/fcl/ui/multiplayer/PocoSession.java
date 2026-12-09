@@ -134,7 +134,7 @@ public final class PocoSession {
         layout.setOrientation(LinearLayout.VERTICAL);
         EditText address = new EditText(context);
         address.setSingleLine(true);
-        address.setHint(ip ? "IP ou domínio:porta" : "Código de 5 números ou convite antigo");
+        address.setHint(ip ? "IP ou domínio:porta" : "Código de 5 números (convites antigos também aceitos)");
         layout.addView(address);
         EditText url = new EditText(context);
         url.setSingleLine(true);

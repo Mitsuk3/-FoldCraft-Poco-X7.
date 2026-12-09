@@ -27,6 +27,12 @@ public final class PocoLobby {
     private static volatile Room activeHost;
     private static volatile JSONArray peerSkins=new JSONArray();
     private static String nativePublished="";
+    private static String nativePublishing="";
+    private static long heartbeatGeneration;
+    public static String displayInvite(Activity a,String fallback) {
+        String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE");
+        return code!=null&&code.matches("[0-9]{5}")?code:fallback;
+    }
     private PocoLobby(){}
     private record Room(String code,String member,String id,boolean owner) {}
     private interface Result { void done(JSONObject value); }
@@ -181,7 +187,7 @@ public final class PocoLobby {
     public static boolean hasPeerSkins(){
         return peerSkins.length()>0;}
     public static void clearPeerSkins(){
-        peerSkins=new JSONArray();activeHost=null;}
+        peerSkins=new JSONArray();activeHost=null;nativePublished="";nativePublishing="";heartbeatGeneration++;}
     public static void showGameLobby(Activity a){
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
         if(code==null||member==null){
@@ -207,23 +213,45 @@ public final class PocoLobby {
     }}
     public static void publishNative(Activity a,String nativeCode){
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
-        if(code==null||member==null||nativeCode==null||nativeCode.equals(nativePublished))return;
-        nativePublished=nativeCode;
+        if(code==null||member==null||nativeCode==null||nativeCode.isEmpty())return;
+        if(nativeCode.equals(nativePublished)||nativeCode.equals(nativePublishing))return;
+        long generation=++heartbeatGeneration;
+        nativePublished="";nativePublishing=nativeCode;
         Room r=new Room(code,member,"",true);
-        JSONObject b=auth(r);try{
-            b.put("target",nativeCode);}catch(JSONException e){
-            return;}
-        async(a,"publish",b,v->{
-            if(v==null){
-            nativePublished="";return;
-        }message(a,"Sala "+code+" pronta para entrar.");heartbeat(a,r,nativeCode);},false);
+        publishAttempt(a,r,nativeCode,generation,0);
     }
-    private static void heartbeat(Activity a,Room r,String nativeCode){
+    private static boolean currentHost(Activity a,long generation){
+        return alive(a)&&generation==heartbeatGeneration
+            &&Terracotta.stateProperty().get() instanceof TerracottaState.HostOK;
+    }
+    private static void publishAttempt(Activity a,Room r,String nativeCode,long generation,int failures){
+        if(!currentHost(a,generation)) {if(generation==heartbeatGeneration)nativePublishing="";return;}
+        JSONObject b=auth(r);try{b.put("target",nativeCode);}catch(JSONException e){nativePublishing="";return;}
+        async(a,"publish",b,v->{
+            if(generation!=heartbeatGeneration)return;
+            if(v==null){
+                UI.postDelayed(()->publishAttempt(a,r,nativeCode,generation,failures+1),retryDelay(failures));
+                return;
+            }
+            nativePublishing="";nativePublished=nativeCode;
+            message(a,"Sala "+r.code+" pronta para entrar.");
+            heartbeat(a,r,nativeCode,generation,0);
+        },true);
+    }
+    private static long retryDelay(int failures){
+        return Math.min(60000L,5000L*(1L<<Math.min(4,failures)));
+    }
+    private static void heartbeat(Activity a,Room r,String nativeCode,long generation,int failures){
         UI.postDelayed(()->{
-            if(!alive(a)||!nativeCode.equals(nativePublished)||!(Terracotta.stateProperty().get() instanceof TerracottaState.HostOK))return;
+            if(!currentHost(a,generation)||!nativeCode.equals(nativePublished)){
+                if(generation==heartbeatGeneration){nativePublished="";nativePublishing="";}
+                return;
+            }
             async(a,"state",auth(r),v->{
-                if(v!=null)heartbeat(a,r,nativeCode);},true);
-        },45000);
+                if(generation!=heartbeatGeneration)return;
+                heartbeat(a,r,nativeCode,generation,v==null?Math.min(5,failures+1):0);
+            },true);
+        },failures==0?30000:retryDelay(failures-1));
     }
     private static final class Screen {
         final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready;AlertDialog dialog;
