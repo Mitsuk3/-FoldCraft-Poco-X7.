@@ -143,6 +143,10 @@ class LauncherHelper(
     private enum class LoginChoice { RETRY, SKIP_OFFLINE, CANCEL }
 
     fun launch() {
+        if (com.tungsten.fcl.upgrade.PocoModUpdater.isInstalling()) {
+            android.widget.Toast.makeText(context, "Aguarde a atualização do mod terminar antes de iniciar o jogo.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         // 同一实例重复触发时忽略，避免正在执行的启动协程被覆盖
         if (launchJob?.isActive == true) return
         pocoStageStarted = 0L
@@ -403,6 +407,7 @@ class LauncherHelper(
     ) {
         withContext(Dispatchers.Main) {
             CallbackBridge.nativeSetUseInputStackQueue(version.arguments.isPresent)
+            if (com.tungsten.fcl.upgrade.PocoModUpdater.isInstalling()) throw IOException("Atualização do mod em andamento; inicie o jogo novamente após concluir.")
             val intent = Intent(context, JVMActivity::class.java)
             fclBridge.scaleFactor = scaleFactor
             fclBridge.controller = setting.controller

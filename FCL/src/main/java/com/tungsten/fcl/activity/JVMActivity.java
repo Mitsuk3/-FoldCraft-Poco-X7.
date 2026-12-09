@@ -90,7 +90,8 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     private static MenuType menuType;
     private static FCLBridge fclBridge;
     private boolean isTranslated = false;
-    private static boolean isRunning = false;
+    private static volatile boolean isRunning = false;
+    public static boolean isGameRunning() { return isRunning; }
     private long volumeDownTime = 0;
     /** 上次 letterbox 计算使用的窗口尺寸，布局回调据此判断窗口尺寸是否变化 */
     private int lastLetterboxWidth = -1;

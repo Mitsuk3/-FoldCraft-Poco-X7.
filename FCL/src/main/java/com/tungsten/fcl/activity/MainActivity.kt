@@ -354,6 +354,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                     true
                 }
                 UpdateChecker.getInstance().checkAuto(this@MainActivity).start()
+                com.tungsten.fcl.upgrade.PocoModUpdater.start(this@MainActivity)
                 if (!checkNotificationPermission() && getSharedPreferences(
                         "launcher",
                         MODE_PRIVATE
@@ -583,6 +584,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onPause() {
         super.onPause()
+        com.tungsten.fcl.upgrade.PocoModUpdater.stop(this)
         _uiManager?.onPause()
         if (shouldPlayVideo() && binding.videoView.isPlaying) {
             videoPosition = binding.videoView.currentPosition
@@ -593,7 +595,10 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     override fun onResume() {
         super.onResume()
         _uiManager?.onResume()
-        if (_uiManager != null) UpdateChecker.getInstance().checkAuto(this).start()
+        if (_uiManager != null) {
+            UpdateChecker.getInstance().checkAuto(this).start()
+            com.tungsten.fcl.upgrade.PocoModUpdater.start(this)
+        }
         if (shouldPlayVideo() && !binding.videoView.isPlaying) {
             binding.videoView.seekTo(videoPosition)
             binding.videoView.start()
@@ -625,6 +630,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     override fun onDestroy() {
+        com.tungsten.fcl.upgrade.PocoModUpdater.stop(this)
         super.onDestroy()
         ThemeEngine.getInstance().removeRefreshListener(themeRefreshListener)
         // 配置变化重建后 ViewModel 保留：下载页缓存在其中的列表 adapter 仍引用本实例及其页面视图，及时释放
