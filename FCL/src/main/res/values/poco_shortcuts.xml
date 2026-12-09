@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="poco_host_label">Host / Multiplayer</string>
+    <string name="poco_skin_label">Importar skin</string>
+    <string name="poco_controls_label">Controles</string>
+</resources>

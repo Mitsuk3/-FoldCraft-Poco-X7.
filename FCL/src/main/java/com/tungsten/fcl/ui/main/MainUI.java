@@ -15,6 +15,10 @@ import com.mio.skin.SkinViewer;
 import static com.mio.skin.SkinAnimationsKt.restoreSkinSettings;
 import static com.mio.skin.SkinAnimationsKt.saveSkinSettings;
 import com.tungsten.fcl.R;
+import com.tungsten.fcl.ui.UIManager;
+import com.tungsten.fcl.ui.account.AccountListItem;
+import com.tungsten.fcl.ui.account.OfflineAccountSkinDialog;
+import com.tungsten.fclcore.auth.offline.OfflineAccount;
 import com.tungsten.fcl.setting.Accounts;
 import com.tungsten.fclcore.auth.Account;
 import com.tungsten.fclcore.fakefx.beans.InvalidationListener;
@@ -68,6 +72,24 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
         hide = findViewById(R.id.hide);
         ThemeEngine.getInstance().registerEvent(announcementLayout, () -> announcementLayout.getBackground().setTint(ThemeEngine.getInstance().getTheme().getColor()));
         hide.setOnClickListener(this);
+
+        findViewById(R.id.poco_host).setOnClickListener(v -> {
+            UIManager manager = UIManager.getInstance();
+            manager.switchUI(manager.getMultiplayerUI());
+        });
+        findViewById(R.id.poco_controls).setOnClickListener(v -> {
+            UIManager manager = UIManager.getInstance();
+            manager.switchUI(manager.getControllerUI());
+        });
+        findViewById(R.id.poco_skin).setOnClickListener(v -> {
+            Account account = Accounts.getSelectedAccount();
+            if (account instanceof OfflineAccount) {
+                new OfflineAccountSkinDialog(getContext(), new AccountListItem(getContext(), account)).show();
+            } else {
+                UIManager manager = UIManager.getInstance();
+                manager.switchUI(manager.getAccountUI());
+            }
+        });
 
         skinViewer = findViewById(R.id.skin_viewer);
         renderer = new SkinRenderer(getContext());
