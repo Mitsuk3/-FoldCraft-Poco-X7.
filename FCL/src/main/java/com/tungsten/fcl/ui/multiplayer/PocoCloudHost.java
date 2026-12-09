@@ -28,6 +28,7 @@ public final class PocoCloudHost {
         endpoint.setSingleLine(true);
         endpoint.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         endpoint.setHint("URL HTTPS do serviço Fold Craft");
+        endpoint.setText(PocoHostSync.GATEWAY);
         form.addView(endpoint);
         EditText token = new EditText(context);
         token.setSingleLine(true);
@@ -78,6 +79,7 @@ public final class PocoCloudHost {
         Toast.makeText(context, "Consultando servidor…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             String message;
+            String invite = "";
             HttpsURLConnection connection = null;
             try {
                 connection = (HttpsURLConnection) origin.resolve("/v1/host/" + operation).toURL().openConnection();
@@ -101,6 +103,8 @@ public final class PocoCloudHost {
                         }
                         JSONObject json = new JSONObject(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
                         String state = json.optString("state", "unknown");
+                        invite = json.optString("invite", "");
+                        if ("null".equals(invite)) invite = "";
                         message = switch (state) {
                             case "process_running" -> "Processo Java em execução. A prontidão do Minecraft ainda precisa ser conferida.";
                             case "offline" -> "Servidor desligado.";
@@ -124,13 +128,22 @@ public final class PocoCloudHost {
                 }
             }
             String result = message;
+            String roomInvite = invite;
             if (context instanceof Activity activity) {
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
-                        new AlertDialog.Builder(context).setTitle("Estado do host")
-                                .setMessage(result)
+                        AlertDialog.Builder dialog = new AlertDialog.Builder(context).setTitle("Estado do host")
+                                .setMessage(roomInvite.isEmpty() ? result : result + "\n\nConvite da sala: " + roomInvite)
                                 .setPositiveButton("Voltar", (d, w) -> menu(context, origin, token))
-                                .setNegativeButton("Fechar", null).show();
+                                .setNegativeButton("Fechar", null);
+                        if (!roomInvite.isEmpty()) {
+                            dialog.setNeutralButton("Copiar convite", (d, w) -> {
+                                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                                        context.getSystemService(Context.CLIPBOARD_SERVICE);
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Convite Fold Craft", roomInvite));
+                            });
+                        }
+                        dialog.show();
                     }
                 });
             }

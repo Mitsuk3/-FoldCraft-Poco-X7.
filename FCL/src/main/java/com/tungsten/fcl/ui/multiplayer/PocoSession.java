@@ -125,14 +125,11 @@ public final class PocoSession {
     }
 
     public static void join(Context context, boolean ip) {
-        if (!ip && !enabled(context)) {
-            return;
-        }
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
         EditText address = new EditText(context);
         address.setSingleLine(true);
-        address.setHint(ip ? "IP ou domínio:porta" : "Código Terracotta ou FC1");
+        address.setHint(ip ? "IP ou domínio:porta" : "Código do host (FCH, Terracotta ou FC1)");
         layout.addView(address);
         EditText url = new EditText(context);
         url.setSingleLine(true);
@@ -163,6 +160,18 @@ public final class PocoSession {
                     }
                     String selected = code;
                     String download = link;
+                    if (!ip && selected.startsWith("FCH-")) {
+                        PocoHostSync.lookup(context, selected, true, null);
+                        return;
+                    }
+                    if (ip && download.isEmpty()) {
+                        PocoHostSync.lookup(context, selected, false,
+                                () -> MainActivity.getInstance().launchPocoSession("ip", selected, ""));
+                        return;
+                    }
+                    if (!ip && !enabled(context)) {
+                        return;
+                    }
                     Runnable launch = () -> MainActivity.getInstance().launchPocoSession(
                             ip ? "ip" : "code", selected, download);
                     AlertDialog.Builder confirm = new AlertDialog.Builder(context)
