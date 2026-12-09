@@ -193,6 +193,10 @@ public class FCLBridge {
      * - 强制分辨率：游戏窗口为固定 WxH（windowScale 不参与），屏幕内容按
      *   FORCE_RESOLUTION_SCALE 等比拉伸并水平居中，输入按 letterbox 逆变换换算。
      */
+    public void pushEventFramebufferPointer(float x,float y) {
+        if(Float.isFinite(x)&&Float.isFinite(y))CallbackBridge.sendCursorPos(x,y);
+    }
+
     public void pushEventPointer(float x, float y) {
         if (FORCE_RESOLUTION) {
             x = (x - FORCE_RESOLUTION_START_SIZE) / FORCE_RESOLUTION_SCALE;

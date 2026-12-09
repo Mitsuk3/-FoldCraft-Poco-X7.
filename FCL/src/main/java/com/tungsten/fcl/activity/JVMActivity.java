@@ -13,6 +13,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.TextureView;
+import com.tungsten.fcl.control.view.PointerGeometry;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -195,19 +196,23 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         lastLetterboxWidth = screenWidth;
         lastLetterboxHeight = screenHeight;
         if (FCLBridge.FORCE_RESOLUTION) {
-            FCLBridge.FORCE_RESOLUTION_SCALE = (float) screenHeight / FCLBridge.FORCE_RESOLUTION_HEIGHT;
-            params.width = (int) (FCLBridge.FORCE_RESOLUTION_WIDTH * FCLBridge.FORCE_RESOLUTION_SCALE);
-            params.height = (int) (FCLBridge.FORCE_RESOLUTION_HEIGHT * FCLBridge.FORCE_RESOLUTION_SCALE);
-            FCLBridge.FORCE_RESOLUTION_START_SIZE = (screenWidth - params.width) / 2;
+            int[] fit=PointerGeometry.fit(screenWidth,screenHeight,FCLBridge.FORCE_RESOLUTION_WIDTH,FCLBridge.FORCE_RESOLUTION_HEIGHT);
+            if(fit[0]<=0||fit[1]<=0)return;
+            params.width=fit[0];params.height=fit[1];
+            FCLBridge.FORCE_RESOLUTION_SCALE=(float)fit[1]/FCLBridge.FORCE_RESOLUTION_HEIGHT;
+            FCLBridge.FORCE_RESOLUTION_START_SIZE=(screenWidth-params.width)/2;
             textureView.setX(FCLBridge.FORCE_RESOLUTION_START_SIZE);
+            textureView.setY((screenHeight-params.height)/2f);
         } else {
             FCLBridge.FORCE_RESOLUTION_SCALE = -1;
             FCLBridge.FORCE_RESOLUTION_START_SIZE = -1;
             params.width = ViewGroup.LayoutParams.MATCH_PARENT;
             params.height = ViewGroup.LayoutParams.MATCH_PARENT;
             textureView.setX(0);
+            textureView.setY(0);
         }
         textureView.setLayoutParams(params);
+        textureView.post(this::refreshGameSurface);
     }
 
     /** 按当前模式计算游戏渲染窗口尺寸：强制分辨率取固定值,普通模式 = 视图尺寸 × windowScale(宽含 cursorOffset),工具页用默认值 */
@@ -219,8 +224,8 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
             return new int[]{FCLBridge.FORCE_RESOLUTION_WIDTH, FCLBridge.FORCE_RESOLUTION_HEIGHT};
         }
         double factor = fclBridge.getScaleFactor();
-        int width = (int) ((viewWidth + ((GameMenu) menu).getMenuSetting().getCursorOffset()) * factor);
-        int height = (int) (viewHeight * factor);
+        int width = PointerGeometry.scaled(viewWidth + ((GameMenu) menu).getMenuSetting().getCursorOffset(),factor);
+        int height = PointerGeometry.scaled(viewHeight,factor);
         return new int[]{width, height};
     }
 
@@ -357,6 +362,11 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (menu instanceof GameMenu gm) gm.refreshHotbarGeometry();
     }
 
+    public void refreshGameSurface(){
+        if(textureView==null||fclBridge==null||textureView.getSurfaceTexture()==null)return;
+        onSurfaceTextureSizeChanged(textureView.getSurfaceTexture(),textureView.getWidth(),textureView.getHeight());
+    }
+
     @Override
     public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surfaceTexture, int i, int i1) {
         if (surfaceTexture == null || fclBridge.isSurfaceDestroyed() || i <= 0 || i1 <= 0) return;
@@ -364,12 +374,15 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         int width = size[0];
         int height = size[1];
         if (width <= 0 || height <= 0) return;
+        if(CallbackBridge.windowWidth==width&&CallbackBridge.windowHeight==height){
+            if(menu instanceof GameMenu gm)gm.refreshHotbarGeometry();
+            return;
+        }
         surfaceTexture.setDefaultBufferSize(width, height);
         CallbackBridge.windowWidth = width;
         CallbackBridge.windowHeight = height;
-        // SDL 侧同步分辨率
-        SdlBridge.syncResolution(width, height);
         fclBridge.pushEventWindow(width, height);
+        SdlBridge.syncResolution(width, height);
         if (menu instanceof GameMenu gm) gm.refreshHotbarGeometry();
     }
 

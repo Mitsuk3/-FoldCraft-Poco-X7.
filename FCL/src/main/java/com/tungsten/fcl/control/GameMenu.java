@@ -945,7 +945,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         touchPad.setOnGenericMotionListener((view, motionEvent) -> {
             if (motionEvent.isFromSource(InputDevice.SOURCE_MOUSE) && menuSetting.isPhysicalMouseMode()) {
                 if (getCursorMode() == FCLBridge.CursorEnabled && motionEvent.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
-                    getInput().setPointer(motionEvent.getRawX(), motionEvent.getRawY());
+                    getInput().setRawPointer(motionEvent.getRawX(), motionEvent.getRawY());
                     return true;
                 }
                 return fclInput.handleExternalMouseEvent(motionEvent);
@@ -1151,7 +1151,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
             if (mode == FCLBridge.CursorEnabled) {
                 getCursor().setVisibility(View.VISIBLE);
                 gameItemBar.setVisibility(View.GONE);
-                getInput().setPointer(AndroidUtilKt.getScreenWidth() / 2, AndroidUtilKt.getScreenHeight() / 2, "Gyro");
+                getInput().centerPointer();
                 if (menuSetting.isPhysicalMouseMode()) {
                     getInput().getFocusableView().releasePointerCapture();
                     getInput().getFocusableView().clearFocus();
@@ -1772,27 +1772,9 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         if (!FCLBridge.FORCE_RESOLUTION) {
             factor = pocoEffectiveScale(factor);
         }
-        int screenWidth = AndroidUtilKt.getScreenWidth();
-        int screenHeight = AndroidUtilKt.getScreenHeight();
         if (fclBridge != null) {
             fclBridge.setScaleFactor(factor);
-            int width = (int) ((screenWidth + menuSetting.getCursorOffset()) * factor);
-            int height = (int) (screenHeight * factor);
-            if (FCLBridge.FORCE_RESOLUTION) {
-                width = FCLBridge.FORCE_RESOLUTION_WIDTH;
-                height = FCLBridge.FORCE_RESOLUTION_HEIGHT;
-            }
-            if (width <= 0 || height <= 0 || fclBridge.isSurfaceDestroyed() || fclBridge.getSurfaceTexture() == null) return;
-            if (org.lwjgl.glfw.CallbackBridge.windowWidth == width && org.lwjgl.glfw.CallbackBridge.windowHeight == height) {
-                refreshHotbarGeometry();
-                return;
-            }
-            fclBridge.getSurfaceTexture().setDefaultBufferSize(width, height);
-            fclBridge.pushEventWindow(width, height);
-            // SDL 窗口尺寸不消费 GLFW 窗口事件，调整缩放等不改视图尺寸的变化须显式同步 SDL 分辨率；
-            // 须在 pushEventWindow 更新 CallbackBridge.windowWidth/Height 之后调，surfaceChanged() 读的才是新值
-            SdlBridge.syncResolution(width, height);
-            refreshHotbarGeometry();
+            if(activity instanceof JVMActivity game)game.refreshGameSurface();
         }
     }
 

@@ -9,6 +9,8 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import com.tungsten.fcl.R;
+import com.tungsten.fcl.control.view.PointerGeometry;
 
 import androidx.annotation.NonNull;
 
@@ -44,6 +46,7 @@ public class FCLInput implements View.OnCapturedPointerListener {
 
     private final int screenWidth;
     private final int screenHeight;
+    private final int[] padOrigin=new int[2], textureOrigin=new int[2], cursorOrigin=new int[2];
 
     private Gamepad gamepad;
     private int currentDirection = -1;
@@ -124,20 +127,66 @@ public class FCLInput implements View.OnCapturedPointerListener {
         }
     }
 
+    private View texture() {
+        return menu.getActivity().findViewById(R.id.texture_view);
+    }
+
+    private boolean measure(View texture) {
+        View pad=menu.getTouchPad();
+        if(pad==null||texture==null||pad.getWidth()<=0||pad.getHeight()<=0
+                ||texture.getWidth()<=0||texture.getHeight()<=0
+                ||CallbackBridge.windowWidth<=0||CallbackBridge.windowHeight<=0)return false;
+        pad.getLocationOnScreen(padOrigin);
+        texture.getLocationOnScreen(textureOrigin);
+        return true;
+    }
+
+    public boolean insideGame(float x,float y) {
+        View texture=texture();
+        return measure(texture)&&PointerGeometry.contains(x,y,textureOrigin[0]-padOrigin[0],
+                textureOrigin[1]-padOrigin[1],texture.getWidth(),texture.getHeight());
+    }
+
+    public void setRawPointer(float x,float y) {
+        View pad=menu.getTouchPad();
+        if(pad==null)return;
+        pad.getLocationOnScreen(padOrigin);
+        setPointer(x-padOrigin[0],y-padOrigin[1]);
+    }
+
+    public void centerPointer() {
+        View texture=texture();
+        if(measure(texture))setPointer(textureOrigin[0]-padOrigin[0]+texture.getWidth()/2f,
+                textureOrigin[1]-padOrigin[1]+texture.getHeight()/2f);
+        else setPointer(screenWidth/2f,screenHeight/2f);
+    }
+
     public void setPointer(float x, float y) {
+        if(!Float.isFinite(x)||!Float.isFinite(y))return;
         if (menu.getCursorMode() == FCLBridge.CursorEnabled) {
-            menu.getCursor().setX(x);
-            menu.getCursor().setY(y);
+            View texture=texture();
+            if(measure(texture)) {
+                int left=textureOrigin[0]-padOrigin[0],top=textureOrigin[1]-padOrigin[1];
+                x=PointerGeometry.clamp(x,left,left+texture.getWidth()-1f);
+                y=PointerGeometry.clamp(y,top,top+texture.getHeight()-1f);
+                View cursor=menu.getCursor();
+                if(cursor.getParent() instanceof View parent){
+                    parent.getLocationOnScreen(cursorOrigin);
+                    cursor.setX(x+padOrigin[0]-cursorOrigin[0]);
+                    cursor.setY(y+padOrigin[1]-cursorOrigin[1]);
+                }else{cursor.setX(x);cursor.setY(y);}
+                menu.setCursorX(x);menu.setCursorY(y);menu.setPointerX(x);menu.setPointerY(y);
+                if(menu.getBridge()!=null)menu.getBridge().pushEventFramebufferPointer(
+                    PointerGeometry.project(x,left,texture.getWidth(),CallbackBridge.windowWidth),
+                    PointerGeometry.project(y,top,texture.getHeight(),CallbackBridge.windowHeight));
+                return;
+            }
+            if(menu.getBridge()!=null)return; // no valid layout yet; do not click stale coordinates
+            menu.getCursor().setX(x);menu.getCursor().setY(y);
+            menu.setCursorX(x);menu.setCursorY(y);
         }
-        if (menu.getCursorMode() == FCLBridge.CursorEnabled) {
-            menu.setCursorX(x);
-            menu.setCursorY(y);
-        }
-        menu.setPointerX(x);
-        menu.setPointerY(y);
-        if (menu.getBridge() != null) {
-            menu.getBridge().pushEventPointer(x, y);
-        }
+        menu.setPointerX(x);menu.setPointerY(y);
+        if(menu.getBridge()!=null)menu.getBridge().pushEventPointer(x,y);
     }
 
     @SuppressWarnings("ConstantConditions")
@@ -375,8 +424,8 @@ public class FCLInput implements View.OnCapturedPointerListener {
                 deltaY = lastAxisRZ * deltaTimeScale * 10 * menu.getMenuSetting().getMouseSensitivity();
             }
             if (menu.getCursorMode() == FCLBridge.CursorEnabled) {
-                float targetX = (float) Math.max(0, Math.min(screenWidth, menu.getCursorX() + deltaX * menu.getMenuSetting().getMouseSensitivityCursor()));
-                float targetY = (float) Math.max(0, Math.min(screenHeight, menu.getCursorY() + deltaY * menu.getMenuSetting().getMouseSensitivityCursor()));
+                float targetX = (float) (menu.getCursorX() + deltaX * menu.getMenuSetting().getMouseSensitivityCursor());
+                float targetY = (float) (menu.getCursorY() + deltaY * menu.getMenuSetting().getMouseSensitivityCursor());
                 setPointerId(EXTERNAL_MOUSE_ID);
                 setPointer(targetX, targetY, EXTERNAL_MOUSE_ID);
                 setPointerId(null);
@@ -435,8 +484,8 @@ public class FCLInput implements View.OnCapturedPointerListener {
     /** 悬停降级路径的增量应用：菜单态移动光标，捕获态转发视角增量 */
     private void applyPointerDelta(float deltaX, float deltaY) {
         if (menu.getCursorMode() == FCLBridge.CursorEnabled) {
-            float targetX = (float) Math.max(0, Math.min(screenWidth, menu.getCursorX() + deltaX * menu.getMenuSetting().getMouseSensitivityCursor()));
-            float targetY = (float) Math.max(0, Math.min(screenHeight, menu.getCursorY() + deltaY * menu.getMenuSetting().getMouseSensitivityCursor()));
+            float targetX = (float) (menu.getCursorX() + deltaX * menu.getMenuSetting().getMouseSensitivityCursor());
+            float targetY = (float) (menu.getCursorY() + deltaY * menu.getMenuSetting().getMouseSensitivityCursor());
             setPointerId(EXTERNAL_MOUSE_ID);
             setPointer(targetX, targetY, EXTERNAL_MOUSE_ID);
             setPointerId(null);
@@ -657,7 +706,7 @@ public class FCLInput implements View.OnCapturedPointerListener {
             if (action == MotionEvent.ACTION_HOVER_MOVE) {
                 if (menu.getMenuSetting().isPhysicalMouseMode() && menu.getCursorMode() == FCLBridge.CursorEnabled) {
                     // 实体鼠标模式：系统指针的绝对坐标直接驱动光标
-                    setPointer(event.getRawX(), event.getRawY());
+                    setRawPointer(event.getRawX(), event.getRawY());
                     return true;
                 }
                 if (hoverFallbackEnabled) {

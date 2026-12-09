@@ -166,6 +166,13 @@ public class TouchPad extends View {
     }
 
     private final static String POINTER_ID = "TouchPad";
+    private int menuPointer=-1;
+    private boolean menuPressed;
+
+    private void releaseMenuTouch(){
+        if(menuPressed)gameMenu.getInput().sendKeyEvent(FCLInput.MOUSE_LEFT,false);
+        menuPressed=false;menuPointer=-1;
+    }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -188,32 +195,38 @@ public class TouchPad extends View {
             releaseHoldKeys();
             handler.removeCallbacks(runnable);
         }
+        if (gameMenu.getCursorMode() != FCLBridge.CursorEnabled && menuPressed)releaseMenuTouch();
         if (gameMenu.getCursorMode() == FCLBridge.CursorEnabled) {
             if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-                if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    gameMenu.getInput().setPointer(event.getRawX(), event.getRawY());
-                }
+                if(event.getActionMasked()!=MotionEvent.ACTION_CANCEL)gameMenu.getInput().setRawPointer(event.getRawX(),event.getRawY());
                 // 指针捕获未生效时外接鼠标点击以普通 touch 事件到达，这里补齐按键投递
                 gameMenu.getInput().handleExternalTouchButtons(event);
                 //防止被外接鼠标触发
                 return true;
             }
             if (gameMenu.getMenuSetting().getMouseMoveMode() == MouseMoveMode.CLICK) {
-                gameMenu.getInput().setPointerId(POINTER_ID);
-                gameMenu.getInput().setPointer(event.getX(), event.getY(), POINTER_ID);
-                gameMenu.getInput().setPointerId(null);
-                // 按住跨模式拖动时保持快照一致，回捕获态后锚点检测才能识别模式切换
-                cursorMode = gameMenu.getCursorMode();
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        Choreographer.getInstance().postFrameCallbackDelayed(frameTimeNanos -> gameMenu.getInput().sendKeyEvent(FCLInput.MOUSE_LEFT, true), 33);
-                        break;
-                    case MotionEvent.ACTION_CANCEL:
-                    case MotionEvent.ACTION_UP:
-                        Choreographer.getInstance().postFrameCallbackDelayed(frameTimeNanos -> gameMenu.getInput().sendKeyEvent(FCLInput.MOUSE_LEFT, false), 33);
-                        break;
-                    default:
-                        break;
+                int action=event.getActionMasked();
+                cursorMode=gameMenu.getCursorMode();
+                if(action==MotionEvent.ACTION_DOWN){
+                    releaseMenuTouch();
+                    if(gameMenu.getInput().insideGame(event.getX(),event.getY())){
+                        menuPointer=event.getPointerId(0);
+                        gameMenu.getInput().setPointer(event.getX(),event.getY());
+                        gameMenu.getInput().sendKeyEvent(FCLInput.MOUSE_LEFT,true);
+                        menuPressed=true;
+                    }
+                }else if(action==MotionEvent.ACTION_MOVE&&menuPressed){
+                    int index=event.findPointerIndex(menuPointer);
+                    if(index>=0)gameMenu.getInput().setPointer(event.getX(index),event.getY(index));
+                    else releaseMenuTouch();
+                }else if(action==MotionEvent.ACTION_CANCEL){
+                    releaseMenuTouch();
+                }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                    int index=event.getActionIndex();
+                    if(event.getPointerId(index)==menuPointer){
+                        gameMenu.getInput().setPointer(event.getX(index),event.getY(index));
+                        releaseMenuTouch();
+                    }
                 }
             } else {
                 switch (event.getActionMasked()) {
@@ -236,14 +249,14 @@ public class TouchPad extends View {
                         }
                         float deltaX = (event.getX() - downX) * (float) gameMenu.getMenuSetting().getMouseSensitivityCursor();
                         float deltaY = (event.getY() - downY) * (float) gameMenu.getMenuSetting().getMouseSensitivityCursor();
-                        float targetX = Math.max(0, Math.min(screenWidth, initialX + deltaX));
-                        float targetY = Math.max(0, Math.min(screenHeight, initialY + deltaY));
+                        float targetX = initialX + deltaX;
+                        float targetY = initialY + deltaY;
                         gameMenu.getInput().setPointerId(POINTER_ID);
                         gameMenu.getInput().setPointer(targetX, targetY, POINTER_ID);
                         break;
                     case MotionEvent.ACTION_CANCEL:
                     case MotionEvent.ACTION_UP:
-                        if (System.currentTimeMillis() - downTime <= 100
+                        if (event.getActionMasked()==MotionEvent.ACTION_UP && System.currentTimeMillis() - downTime <= 100
                                 && Math.abs(event.getX() - downX) <= 10
                                 && Math.abs(event.getY() - downY) <= 10) {
                             gameMenu.getInput().sendKeyEvent(FCLInput.MOUSE_LEFT, true);
@@ -263,7 +276,7 @@ public class TouchPad extends View {
                 gameMenu.getInput().handleExternalTouchButtons(event);
                 return true;
             }
-            if (gameMenu.getMenuSetting().isDisableLeftTouch() && event.getX() <= (float) screenWidth / 2) {
+            if (gameMenu.getMenuSetting().isDisableLeftTouch() && event.getX() <= (float) getWidth() / 2) {
                 return true;
             }
             switch (event.getActionMasked()) {
