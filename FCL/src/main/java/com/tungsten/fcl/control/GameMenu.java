@@ -1613,13 +1613,22 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
             return;
         }
         if (checked) {
+            if (fpsThread != null && fpsThread.isAlive()) {
+                return;
+            }
             fpsThread = new Thread(() -> {
-                FCLBridge.getFps();
                 while (menuSetting.isShowFps() && !Thread.currentThread().isInterrupted()) {
-                    Schedulers.androidUIThread().execute(() -> fpsText.setText("FPS:" + FCLBridge.getFps()));
+                    int currentFps = FCLBridge.getFps();
+                    Schedulers.androidUIThread().execute(() -> {
+                        if (menuSetting.isShowFps()) {
+                            fpsText.setText("FPS:" + currentFps);
+                        }
+                    });
                     try {
                         Thread.sleep(1000);
                     } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
                     }
                 }
             });
@@ -1641,6 +1650,9 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
             return;
         }
         if (checked) {
+            if (memoryThread != null && memoryThread.isAlive()) {
+                return;
+            }
             memoryThread = new Thread(() -> {
                 while (menuSetting.isShowMemory() && !Thread.currentThread().isInterrupted()) {
                     long usedMemory = AndroidUtilKt.getUsedMemory(getActivity()) / 1024 / 1024;
@@ -1651,10 +1663,16 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
                     } else {
                         usage = -1;
                     }
-                    Schedulers.androidUIThread().execute(() -> memoryText.setText("Mem(" + usage + "%): " + usedMemory + " / " + totalMemory + " MB"));
+                    Schedulers.androidUIThread().execute(() -> {
+                        if (menuSetting.isShowMemory()) {
+                            memoryText.setText("Mem(" + usage + "%): " + usedMemory + " / " + totalMemory + " MB");
+                        }
+                    });
                     try {
                         Thread.sleep(1000);
                     } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                        break;
                     }
                 }
             });

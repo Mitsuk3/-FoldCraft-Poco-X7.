@@ -73,6 +73,7 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
         ThemeEngine.getInstance().registerEvent(announcementLayout, () -> announcementLayout.getBackground().setTint(ThemeEngine.getInstance().getTheme().getColor()));
         hide.setOnClickListener(this);
 
+        findViewById(R.id.poco_performance).setOnClickListener(v -> PocoGraphics.show(getContext()));
         findViewById(R.id.poco_host).setOnClickListener(v -> {
             com.tungsten.fcl.ui.multiplayer.PocoSession.host(getContext());
         });

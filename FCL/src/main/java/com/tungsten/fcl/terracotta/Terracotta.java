@@ -85,17 +85,23 @@ public class Terracotta {
         }));
 
         Lang.thread(() -> {
+            String previousJson = null;
             while (true) {
-                TerracottaState.Ready state = STATE.get();
-                int index = state == null ? -1 : state.index;
+                TerracottaState.Ready state = STATE_V.get();
                 String stateJson = TerracottaAndroidAPI.getState();
-                TerracottaState.Ready object = JsonUtils.fromNonNullJson(stateJson, new TypeToken<TerracottaState.Ready>() {
-                }.getType());
-                TerracottaState.Ready next = object.index <= index ? null : object;
-                if (next != null) {
-                    compareAndSet(state, next);
+                // The API exposes the latest state snapshot, not the game network tick.
+                if (stateJson != null && !stateJson.equals(previousJson)) {
+                    int index = state == null ? -1 : state.index;
+                    TerracottaState.Ready next = JsonUtils.fromNonNullJson(stateJson, new TypeToken<TerracottaState.Ready>() {
+                    }.getType());
+                    if (next.index > index) {
+                        compareAndSet(state, next);
+                    }
+                    previousJson = stateJson;
                 }
-                LockSupport.parkNanos(500_000);
+                TerracottaState.Ready current = STATE_V.get();
+                LockSupport.parkNanos(current instanceof TerracottaState.Waiting
+                        ? 100_000_000L : 20_000_000L);
             }
         }, "Terracotta Background Daemon", true);
 

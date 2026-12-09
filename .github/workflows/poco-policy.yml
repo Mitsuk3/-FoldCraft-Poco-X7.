@@ -1,0 +1,25 @@
+name: Poco graphics policy tests
+on:
+  push:
+    branches: [poco-x7-edition]
+    paths:
+      - 'FCL/src/main/java/com/tungsten/fcl/ui/main/PocoGraphicsPolicy.java'
+      - 'tests/poco/**'
+      - '.github/workflows/poco-policy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test policy without Android
+        run: |
+          mkdir -p /tmp/poco-test
+          javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/ui/main/PocoGraphicsPolicy.java tests/poco/PocoGraphicsPolicyTest.java
+          java -cp /tmp/poco-test com.tungsten.fcl.ui.main.PocoGraphicsPolicyTest

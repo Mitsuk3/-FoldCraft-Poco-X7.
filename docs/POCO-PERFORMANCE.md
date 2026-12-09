@@ -1,0 +1,6 @@
+# V0.6 — desempenho (experimental)
+- Presets opt-in Minecraft 1.15.2: FPS (60%, 4 chunks, 60 FPS) and stability (70%, 6 chunks, 30 FPS). Graphics quality is reduced, not world detail generation. Existing unrelated options preserved, first original configs backed up beside files as .poco-v06.bak. Global scale changes intentionally; renderer override applies to the selected version only. No modification of mods, saves, accounts or multiplayer protocol.
+- Use built-in Krypton Wrapper OpenGL; retain the system Vulkan driver on identified Poco X7 when the selected driver declares Adreno. No custom Mali driver or native Mesa rewrite.
+- Terracotta status polling: 20 ms active, 100 ms waiting vs prior 0.5 ms requested sleep. Deduplicate unchanged JSON and compare latest atomic snapshot; no changes to native networking or Minecraft server tick. Validate room transitions on real devices.
+- Prevent duplicate FPS/RAM monitor threads and stop interrupted loops; sample FPS outside UI thread. Renderer compatibility check respects per-version override.
+- Actual FPS, frame times, chunk generation speed, thermal behavior and device stability remain unmeasured. Preset chunk radius reduces requested rendering, not chunk-generation algorithm.

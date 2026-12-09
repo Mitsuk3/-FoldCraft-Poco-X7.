@@ -365,7 +365,9 @@ class LauncherHelper(
         scannedMods: List<LocalModFile>?,
     ) {
         checkPathValid(repository)
-        val renderer = RendererManager.getRenderer(setting.renderer)
+        val renderer = RendererManager.getRenderer(
+            profile.getEffectiveRendererOverride(selectedVersion) ?: setting.renderer
+        )
         fclBridge.renderer = renderer.name
         val gameVersion = repository.getGameVersion(selectedVersion).orElse("")
         checkRenderer(renderer, gameVersion, scannedMods)

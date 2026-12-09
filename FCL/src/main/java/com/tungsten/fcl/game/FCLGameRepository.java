@@ -447,7 +447,8 @@ public class FCLGameRepository extends DefaultGameRepository {
                 .setWidth(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_WIDTH : (int) ((AndroidUtilKt.getScreenWidth() + cursorOffset) * scaleFactor))
                 .setHeight(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_HEIGHT : (int) (AndroidUtilKt.getScreenHeight() * scaleFactor))
                 .setServerIp(com.tungsten.fcl.ui.multiplayer.PocoSession.serverIp(vs.getServerIp()))
-                .setVkDriverSystem(vs.isVKDriverSystem())
+                .setVkDriverSystem(com.tungsten.fcl.ui.main.PocoGraphics.useSystemVulkan(
+                        vs.isVKDriverSystem(), com.mio.plugin.DriverPlugin.getSelected().getGpu()))
                 .setRenderer(RendererManager.getRenderer(rendererId))
                 .setDebugLog(vs.isDebugLog());
 
