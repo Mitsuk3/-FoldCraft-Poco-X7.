@@ -98,7 +98,8 @@ public class OfflineAccount extends Account {
     }
 
     protected boolean loadAuthlibInjector(Skin skin) {
-        return skin != null && skin.type() != Skin.Type.DEFAULT;
+        return (skin != null && skin.type() != Skin.Type.DEFAULT)
+                || com.tungsten.fcl.ui.multiplayer.PocoLobby.hasPeerSkins();
     }
 
     @Override
@@ -164,6 +165,7 @@ public class OfflineAccount extends Account {
                 throw new IOException(e);
             }
 
+            com.tungsten.fcl.ui.multiplayer.PocoLobby.addPeerSkins(server, username);
             return new Arguments().addJVMArguments(
                     "-javaagent:" + artifact.getLocation().toString() + "=" + "http://localhost:" + server.getListeningPort(),
                     "-Dauthlibinjector.side=client"

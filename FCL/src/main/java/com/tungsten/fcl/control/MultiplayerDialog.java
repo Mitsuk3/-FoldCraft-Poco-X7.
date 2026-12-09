@@ -493,8 +493,11 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
             refresh();
             copy.setEnabled(true);
             back.setEnabled(true);
-            if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK)
-                copyInviteCode(((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode());
+            if (Terracotta.stateProperty().get() instanceof TerracottaState.HostOK) {
+                String nativeCode = ((TerracottaState.HostOK) Terracotta.stateProperty().get()).getCode();
+                com.tungsten.fcl.ui.multiplayer.PocoLobby.publishNative(getParent().activity, nativeCode);
+                copyInviteCode(nativeCode);
+            }
         }
 
         @Override

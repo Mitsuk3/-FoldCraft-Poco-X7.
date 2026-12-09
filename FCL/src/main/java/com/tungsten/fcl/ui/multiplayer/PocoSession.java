@@ -73,11 +73,12 @@ public final class PocoSession {
             bundle.putString("POCO_SESSION_MODE", mode);
             bundle.putString("POCO_SESSION_VALUE", value);
             bundle.putString("POCO_SESSION_PACK", pack);
+            if ("host".equals(mode)) PocoLobby.attachHost(bundle);
         }
         clear();
     }
 
-    private static boolean enabled(Context context) {
+    static boolean enabled(Context context) {
         if (context.getSharedPreferences("third_party", Context.MODE_PRIVATE)
                 .getBoolean("terracotta", false)) {
             return true;
@@ -92,6 +93,10 @@ public final class PocoSession {
     }
 
     public static void host(Context context) {
+        PocoLobby.create(context);
+    }
+
+    public static void legacyHost(Context context) {
         if (!enabled(context)) {
             return;
         }
@@ -129,7 +134,7 @@ public final class PocoSession {
         layout.setOrientation(LinearLayout.VERTICAL);
         EditText address = new EditText(context);
         address.setSingleLine(true);
-        address.setHint(ip ? "IP ou domínio:porta" : "Código do host (FCH, Terracotta ou FC1)");
+        address.setHint(ip ? "IP ou domínio:porta" : "Código de 5 números ou convite antigo");
         layout.addView(address);
         EditText url = new EditText(context);
         url.setSingleLine(true);
@@ -160,6 +165,10 @@ public final class PocoSession {
                     }
                     String selected = code;
                     String download = link;
+                    if (!ip && selected.matches("[0-9]{5}")) {
+                        PocoLobby.join(context, selected);
+                        return;
+                    }
                     if (!ip && selected.startsWith("FCH-")) {
                         PocoHostSync.lookup(context, selected, true, null);
                         return;
