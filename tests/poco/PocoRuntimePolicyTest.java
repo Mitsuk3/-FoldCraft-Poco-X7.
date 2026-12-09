@@ -48,6 +48,11 @@ public final class PocoRuntimePolicyTest {
         for(int i=0;i<12;i++)frames.observe(30);
         near(frames.scale(.65),.65);
         frames.observe(0);frames.observe(Double.NaN);near(frames.scale(.65),.65);
+        PocoRuntimePolicy.FrameBudget critical=new PocoRuntimePolicy.FrameBudget();
+        critical.observe(12); near(critical.scale(.65),.65);
+        critical.observe(11); near(critical.scale(.65),.455); near(critical.scale(.60),.45);
+        critical.observe(19);critical.observe(19);critical.observe(19);near(critical.scale(.65),.455);
+        for(int i=0;i<12;i++)critical.observe(30);near(critical.scale(.65),.52);
         List<String> input=Arrays.asList("# config","[client] # section","  alwaysSetupTerrainOffThread = false # keep","other = true","[other]","alwaysSetupTerrainOffThread = false");
         List<String> on=PocoRuntimePolicy.threadedTerrain(input,true);
         check(on.get(2).equals("  alwaysSetupTerrainOffThread = true # keep"));

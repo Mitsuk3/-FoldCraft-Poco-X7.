@@ -328,6 +328,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
             CallbackBridge.windowHeight = size[1];
             SdlBridge.syncResolution(size[0], size[1]);
             fclBridge.pushEventWindow(size[0], size[1]);
+            if (menu instanceof GameMenu gm) gm.refreshHotbarGeometry();
             menu.onGraphicOutput();
             return;
         }
@@ -353,6 +354,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         fclBridge.execute(nativeSurface, menu.getCallbackBridge());
         fclBridge.setSurfaceTexture(surfaceTexture);
         fclBridge.pushEventWindow(width, height);
+        if (menu instanceof GameMenu gm) gm.refreshHotbarGeometry();
     }
 
     @Override
@@ -368,6 +370,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         // SDL 侧同步分辨率
         SdlBridge.syncResolution(width, height);
         fclBridge.pushEventWindow(width, height);
+        if (menu instanceof GameMenu gm) gm.refreshHotbarGeometry();
     }
 
     @Override

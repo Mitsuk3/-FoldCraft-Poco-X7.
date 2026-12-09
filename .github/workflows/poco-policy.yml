@@ -4,6 +4,8 @@ on:
     branches: [poco-x7-edition, poco-sync-prebuild]
     paths:
       - 'FCL/src/main/java/com/tungsten/fcl/ui/main/PocoGraphicsPolicy.java'
+      - 'FCL/src/main/java/com/tungsten/fcl/ui/main/PocoRuntimePolicy.java'
+      - 'FCL/src/main/java/com/tungsten/fcl/control/view/HotbarGeometry.java'
       - 'tests/poco/**'
       - '.github/workflows/poco-policy.yml'
   workflow_dispatch:
@@ -24,3 +26,5 @@ jobs:
           javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/ui/main/PocoGraphicsPolicy.java FCL/src/main/java/com/tungsten/fcl/ui/main/PocoRuntimePolicy.java tests/poco/PocoGraphicsPolicyTest.java tests/poco/PocoRuntimePolicyTest.java
           java -cp /tmp/poco-test com.tungsten.fcl.ui.main.PocoGraphicsPolicyTest
           java -cp /tmp/poco-test com.tungsten.fcl.ui.main.PocoRuntimePolicyTest
+          javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/control/view/HotbarGeometry.java tests/poco/HotbarGeometryTest.java
+          java -cp /tmp/poco-test com.tungsten.fcl.control.view.HotbarGeometryTest

@@ -1764,6 +1764,10 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         }
     }
 
+    public void refreshHotbarGeometry() {
+        if (gameItemBar != null) gameItemBar.refreshGeometry();
+    }
+
     private void refreshWindowsSize(double factor) {
         if (!FCLBridge.FORCE_RESOLUTION) {
             factor = pocoEffectiveScale(factor);
@@ -1779,11 +1783,16 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
                 height = FCLBridge.FORCE_RESOLUTION_HEIGHT;
             }
             if (width <= 0 || height <= 0 || fclBridge.isSurfaceDestroyed() || fclBridge.getSurfaceTexture() == null) return;
+            if (org.lwjgl.glfw.CallbackBridge.windowWidth == width && org.lwjgl.glfw.CallbackBridge.windowHeight == height) {
+                refreshHotbarGeometry();
+                return;
+            }
             fclBridge.getSurfaceTexture().setDefaultBufferSize(width, height);
             fclBridge.pushEventWindow(width, height);
             // SDL 窗口尺寸不消费 GLFW 窗口事件，调整缩放等不改视图尺寸的变化须显式同步 SDL 分辨率；
             // 须在 pushEventWindow 更新 CallbackBridge.windowWidth/Height 之后调，surfaceChanged() 读的才是新值
             SdlBridge.syncResolution(width, height);
+            refreshHotbarGeometry();
         }
     }
 

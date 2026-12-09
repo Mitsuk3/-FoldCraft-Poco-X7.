@@ -52,21 +52,25 @@ public final class PocoRuntimePolicy {
 
     /** Conservative opt-in adaptation based on presented frames, not server tick rate. */
     public static final class FrameBudget {
-        private int level, low, good;
+        private int level, low, good, severe;
         public void observe(double fps) {
             if (!Double.isFinite(fps) || fps < 1 || fps > 240) { pause(); return; }
-            if (fps < 23) {
+            if (fps < 15) {
+                good=0; low=0;
+                if (++severe >= 2) { level=3; severe=0; }
+            } else if (fps < 23) {
+                severe=0;
                 good=0;
-                if (++low >= 3) { level=Math.min(2,level+1); low=0; }
+                if (++low >= 3) { if (level < 2) level++; low=0; }
             } else if (fps >= 29) {
-                low=0;
+                low=0; severe=0;
                 if (++good >= 12) { level=Math.max(0,level-1); good=0; }
             } else { pause(); }
         }
-        public void pause() { low=0; good=0; }
+        public void pause() { low=0; good=0; severe=0; }
         public double scale(double base) {
             if (base <= .50) return base;
-            return Math.max(.50,base*(1.0-.10*level));
+            return Math.max(level == 3 ? .45 : .50,base*(1.0-.10*level));
         }
     }
 
