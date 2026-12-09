@@ -73,7 +73,8 @@ public final class PocoHostSync {
                 }
                 return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
             }
-        } finally { c.disconnect(); }
+        } finally {
+            c.disconnect(); }
     }
 
     private static Map<String,String> validate(JSONObject m) throws Exception {
@@ -113,7 +114,8 @@ public final class PocoHostSync {
         if(dir.exists()&&files==null)throw new IOException("Não foi possível ler os mods locais.");
         Map<String,String> local=new HashMap<>();
         if(files!=null)for(File f:files){
-            if(Files.isSymbolicLink(f.toPath())) { differences++; continue; }
+            if(Files.isSymbolicLink(f.toPath())) {
+                differences++; continue; }
             local.put(f.getName(),digest(f));
         }
         for(Map.Entry<String,String> e:remote.entrySet())
@@ -136,7 +138,8 @@ public final class PocoHostSync {
             try{
                 result=manifest(invite);
                 if(result!=null) differences=compare(profile,id,result,validate(result));
-            }catch(Exception e){error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();}
+            }catch(Exception e){
+                error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();}
             JSONObject m=result;int count=differences;String failure=error;
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed())return;
@@ -168,7 +171,8 @@ public final class PocoHostSync {
     }
 
     private static void download(Activity activity,Profile profile,String invite,JSONObject m){
-        if(profile==null){Toast.makeText(activity,"Selecione um perfil.",Toast.LENGTH_LONG).show();return;}
+        if(profile==null){
+            Toast.makeText(activity,"Selecione um perfil.",Toast.LENGTH_LONG).show();return;}
         ProgressDialog progress=new ProgressDialog(activity);
         progress.setMessage("Baixando e verificando pacote do anfitrião…");
         progress.setCancelable(false);progress.show();
@@ -192,13 +196,17 @@ public final class PocoHostSync {
                     }
                     if(total!=expected||!sha(hash.digest()).equals(m.getString("sha256")))
                         throw new IOException("Pacote divergente do manifesto. Download descartado.");
-                }finally{c.disconnect();}
-            }catch(Exception e){if(target!=null)target.delete();target=null;error=e.getMessage();}
+                }finally{
+                    c.disconnect();}
+            }catch(Exception e){
+                if(target!=null)target.delete();target=null;error=e.getMessage();}
             File file=target;String failure=error;
             activity.runOnUiThread(()->{
-                if(activity.isFinishing()||activity.isDestroyed()){if(file!=null)file.delete();return;}
+                if(activity.isFinishing()||activity.isDestroyed()){
+                    if(file!=null)file.delete();return;}
                 progress.dismiss();
-                if(file==null){new AlertDialog.Builder(activity).setTitle("Download não concluído").setMessage(failure).setPositiveButton("OK",null).show();return;}
+                if(file==null){
+                    new AlertDialog.Builder(activity).setTitle("Download não concluído").setMessage(failure).setPositiveButton("OK",null).show();return;}
                 ClipboardManager clipboard=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText("Convite Fold Craft",invite));
                 UIManager manager=UIManager.getInstance();
