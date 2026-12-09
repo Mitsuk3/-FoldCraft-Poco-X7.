@@ -52,13 +52,13 @@ public final class PocoHostSync {
         return c;
     }
 
-    private static String sha(byte[] bytes) {
+    static String sha(byte[] bytes) {
         StringBuilder b = new StringBuilder(64);
         for (byte x : bytes) b.append(String.format(Locale.ROOT, "%02x", x & 255));
         return b.toString();
     }
 
-    private static String digest(File file) throws Exception {
+    static String digest(File file) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
             byte[] buf = new byte[65536];
@@ -87,7 +87,7 @@ public final class PocoHostSync {
             c.disconnect(); }
     }
 
-    private static Map<String,String> validate(JSONObject m) throws Exception {
+    static Map<String,String> validate(JSONObject m) throws Exception {
         if (!"1.15.2".equals(m.getString("minecraft"))
                 || !m.getString("forge").matches("31\\.[0-9]+\\.[0-9]+")
                 || !m.getString("sha256").matches("[0-9a-f]{64}")
@@ -108,7 +108,7 @@ public final class PocoHostSync {
         return files;
     }
 
-    private static int compare(Profile profile, String id, JSONObject m, Map<String,String> remote) throws Exception {
+    static int compare(Profile profile, String id, JSONObject m, Map<String,String> remote) throws Exception {
         if (profile == null || id == null) return remote.size()+1;
         FCLGameRepository r=profile.getRepository();
         Version v=r.getVersion(id).resolve(r);
@@ -248,7 +248,7 @@ public final class PocoHostSync {
     }
 
     /** Strict pack format: exact Forge and exact JARs; no world, scripts, credentials or unrelated overrides. */
-    private static void validateArchive(File file,JSONObject expected)throws Exception {
+    static void validateArchive(File file,JSONObject expected)throws Exception {
         Map<String,String> required=validate(expected);
         Map<String,Long> sizes=new HashMap<>();
         JSONArray list=expected.getJSONArray("mods");
@@ -303,6 +303,10 @@ public final class PocoHostSync {
     }
 
     private static void installAndJoin(Activity activity,Profile profile,File file,Modpack pack,JSONObject m) {
+        installVerified(activity,profile,file,pack,m,id->joinVerified(activity,profile,id,m.optString("address")));
+    }
+
+    static void installVerified(Activity activity,Profile profile,File file,Modpack pack,JSONObject m,java.util.function.Consumer<String> done) {
         if(profile==null||Profiles.getSelectedProfile()!=profile||pack==null){
             file.delete();Toast.makeText(activity,"Perfil indisponível.",Toast.LENGTH_LONG).show();return;
         }
@@ -331,7 +335,9 @@ public final class PocoHostSync {
                     activity.runOnUiThread(()->{
                         if(activity.isFinishing()||activity.isDestroyed())return;
                         if(failure!=null){new AlertDialog.Builder(activity).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
-                        joinVerified(activity,profile,id,m.optString("address"));
+                        if(Profiles.getSelectedProfile()!=profile){Toast.makeText(activity,"Perfil mudou. Selecione a instalação sincronizada.",Toast.LENGTH_LONG).show();return;}
+                        profile.setSelectedVersion(id);
+                        done.accept(id);
                     });
                 },"PocoSyncVerifyInstalled").start();
             }

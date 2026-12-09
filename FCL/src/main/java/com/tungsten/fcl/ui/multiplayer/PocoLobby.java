@@ -134,6 +134,7 @@ public final class PocoLobby {
         p2p.setText("P2P — LAN virtual");cloud.setText("Servidor — permanece ativo quando você sai");
         types.addView(p2p);types.addView(cloud);types.check(p2p.getId());form.addView(types);
         CheckBox share=share(a);form.addView(share);
+        CheckBox sharePack=new CheckBox(a);sharePack.setText("Compartilhar Forge 1.15.2 e mods da versão selecionada com convidados aprovados");sharePack.setChecked(false);form.addView(sharePack);
         TextView info=new TextView(a);info.setText("Use um apelido. P2P roda no aparelho; servidor dedicado precisa estar configurado.");
         form.addView(info,0);
         ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(form);
@@ -149,7 +150,7 @@ public final class PocoLobby {
                     b.put("name",room).put("mode",mode);}catch(JSONException e){
                     return;}
                 createDialog.dismiss();
-                open(a,"create",b,true);
+                open(a,"create",b,true,sharePack.isChecked()&&"p2p".equals(mode));
             }));
         createDialog.show();
     }
@@ -166,13 +167,15 @@ public final class PocoLobby {
                 }open(a,"join",b,false);
             }).setNegativeButton("Cancelar",null).show();
     }
-    private static void open(Activity a,String op,JSONObject b,boolean owner){
+    private static void open(Activity a,String op,JSONObject b,boolean owner){open(a,op,b,owner,false);}
+    private static void open(Activity a,String op,JSONObject b,boolean owner,boolean sharePack){
         async(a,op,b,v->{
             if(v==null)return;
             String code=v.optString("code"),member=v.optString("member");
             if(!code.matches("[0-9]{5}")||!member.matches("[0-9a-f]{48}")){
                 message(a,"O serviço não retornou um código de sala válido.");return;}
-            Room r=new Room(code,member,v.optString("id"),owner);remember(a,r);new Screen(a,r).show();},false);
+            Room r=new Room(code,member,v.optString("id"),owner);remember(a,r);new Screen(a,r).show();
+            if(owner&&sharePack)PocoLobbyPack.publish(a,r.code,r.member);},false);
     }
     public static void resumeOrCreate(Context c){
         if(!(c instanceof Activity a))return;Room r=saved(a);if(r==null)create(a);else new Screen(a,r).show();}
@@ -263,7 +266,7 @@ public final class PocoLobby {
         },failures==0?30000:retryDelay(failures-1));
     }
     private static final class Screen {
-        final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready;AlertDialog dialog;
+        final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack;AlertDialog dialog;
         JSONObject last;boolean busy;boolean stopped;String mode="";
         final Runnable tick=this::refresh;
         Screen(Activity a,Room r){
@@ -272,6 +275,8 @@ public final class PocoLobby {
             this.a=a;room=r;this.inGame=inGame;root=column(a);title=new TextView(a);title.setTextSize(23);root.addView(title);
             status=new TextView(a);root.addView(status);players=new LinearLayout(a);players.setOrientation(LinearLayout.VERTICAL);root.addView(players);
             action=button("Entrar no mundo",this::enter);root.addView(action);if(inGame)action.setVisibility(View.GONE);
+            syncPack=button(room.owner?"Disponibilizar Minecraft, Forge e mods":"Baixar Minecraft, Forge e mods",this::syncPack);
+            syncPack.setEnabled(false);root.addView(syncPack);if(inGame)syncPack.setVisibility(View.GONE);
             ready=button("Pronto",()->change("ready",obj("ready",true)));root.addView(ready);
             root.addView(button("Copiar código",()->{
                 ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");}));
@@ -305,7 +310,7 @@ public final class PocoLobby {
         void render(JSONObject v){
             last=v;players.removeAllViews();title.setText("Código: "+room.code);
             if(!v.optBoolean("approved")){
-                status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);return;}
+                status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);syncPack.setEnabled(false);return;}
             mode=v.optString("mode");
             title.setText(v.optString("name")+"  •  "+room.code);
             long expiry=v.optLong("expiresAt",0);
@@ -331,6 +336,21 @@ public final class PocoLobby {
             action.setText(room.owner&&"p2p".equals(mode)?"Abrir mundo LAN":"Entrar no mundo");
             action.setEnabled((room.owner&&"p2p".equals(mode))||!v.optString("target").isEmpty());
             ready.setEnabled(true);
+            syncPack.setVisibility(!inGame&&"p2p".equals(mode)?View.VISIBLE:View.GONE);
+            syncPack.setEnabled(!inGame&&"p2p".equals(mode)&&(room.owner||v.optBoolean("packAvailable")));
+            syncPack.setText(room.owner?(v.optBoolean("packAvailable")?"Atualizar Minecraft, Forge e mods":"Disponibilizar Minecraft, Forge e mods"):(v.optBoolean("packAvailable")?"Baixar Minecraft, Forge e mods automaticamente":"Aguardando pacote do anfitrião"));
+        }
+        void syncPack(){
+            if(last==null||!last.optBoolean("approved")||!"p2p".equals(mode))return;
+            if(room.owner){
+                new AlertDialog.Builder(a).setTitle("Compartilhar versão e mods?")
+                    .setMessage("Envia os JARs da versão Forge selecionada aos convidados aprovados. Não envia mundos, contas ou senhas. Compartilhe apenas arquivos que você pode redistribuir. Limite de 96 MiB por pacote.")
+                    .setPositiveButton("Disponibilizar",(d,w)->PocoLobbyPack.publish(a,room.code,room.member)).setNegativeButton("Cancelar",null).show();
+            }else if(last.optBoolean("packAvailable")){
+                PocoLobbyPack.download(a,room.code,room.member,()->{
+                    if(!stopped){change("ready",obj("ready",true));refresh();}
+                });
+            }
         }
         void publishAddress(){
             EditText address=field(a,"Servidor:porta",last.optString("target"));
@@ -351,8 +371,9 @@ public final class PocoLobby {
             if(target.isEmpty())return;
             dialog.dismiss();
             if("cloud".equals(mode))PocoHostSync.lookup(a,target,false,()->MainActivity.getInstance().launchPocoSession("ip",target,""));
+            else if(last.optBoolean("packAvailable"))PocoLobbyPack.download(a,room.code,room.member,()->MainActivity.getInstance().launchPocoSession("code",target,""));
             else new AlertDialog.Builder(a).setTitle("Versão e mods")
-                .setMessage("A transferência automática P2P ainda não está integrada. Confira a versão e os mods do anfitrião antes de entrar; sua instalação atual não será substituída.")
+                .setMessage("O anfitrião ainda não disponibilizou o pacote. Solicite a publicação ou confira manualmente a versão e os mods antes de entrar.")
                 .setPositiveButton("Entrar",(d,w)->MainActivity.getInstance().launchPocoSession("code",target,""))
                 .setNeutralButton("Importar pacote",(d,w)->PocoSession.importPrompt(a,""))
                 .setNegativeButton("Cancelar",null).show();
