@@ -1050,9 +1050,11 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
             }
             android.os.PowerManager power = (android.os.PowerManager) activity.getSystemService(android.content.Context.POWER_SERVICE);
             if (power != null) {
-                boolean changed = pocoThermal.update(power.getCurrentThermalStatus(), android.os.SystemClock.elapsedRealtime());
-                if (changed && !FCLBridge.FORCE_RESOLUTION && fclBridge != null
-                        && fclBridge.getSurfaceTexture() != null) {
+                pocoThermal.update(power.getCurrentThermalStatus(), android.os.SystemClock.elapsedRealtime());
+                double target = pocoThermal.effectiveScale(menuSetting.getWindowScale());
+                if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
+                        && fclBridge.getSurfaceTexture() != null
+                        && Math.abs(fclBridge.getScaleFactor() - target) > 0.001) {
                     refreshWindowsSize(menuSetting.getWindowScale());
                 }
             }
@@ -1070,6 +1072,7 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
 
     public void stopPocoThermal() {
         pocoForeground = false;
+        pocoThermal.pauseObservation();
         pocoHandler.removeCallbacks(pocoThermalCheck);
     }
 

@@ -38,6 +38,10 @@ public final class PocoRuntimePolicy {
             return false;
         }
 
+        public void pauseObservation() {
+            coolSince = -1;
+        }
+
         public double effectiveScale(double base) {
             if (!reduced || base <= 0.50) return base;
             return Math.max(0.50, base * 0.80);
