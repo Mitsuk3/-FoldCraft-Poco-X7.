@@ -1,10 +1,10 @@
 {
   "id": "00000000",
-  "name": "Default",
-  "version": "1.2.1",
-  "versionCode": 1210,
+  "name": "Poco X7 - Bedrock",
+  "version": "1.2.2",
+  "versionCode": 1220,
   "author": "Tungsten",
-  "description": "Default controller of Fold Craft Launcher.",
+  "description": "Joystick fixo, corrida ao deslizar para cima e botoes independentes. Baseado no controle original FCL.",
   "controllerVersion": 21,
   "buttonStyles": [
     {
@@ -26,7 +26,7 @@
   "directionStyles": [
     {
       "name": "Default",
-      "styleType": "BUTTON",
+      "styleType": "ROCKER",
       "buttonStyle": {
         "interval": 50,
         "textColor": -1,
@@ -64,7 +64,7 @@
         "buttonList": [
           {
             "id": "f93bfc52-e745-4277-a4db-5c85829fb35e",
-            "text": "×",
+            "text": "Ataque",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "ALWAYS",
@@ -135,7 +135,7 @@
           },
           {
             "id": "37f97e88-efe1-4052-a2d6-55f82d0f8be6",
-            "text": "■",
+            "text": "Pular",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "IN_GAME",
@@ -206,7 +206,7 @@
           },
           {
             "id": "4881cb4c-6eb4-4183-8cd3-ba56ac969543",
-            "text": "○",
+            "text": "Usar",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "ALWAYS",
@@ -277,7 +277,7 @@
           },
           {
             "id": "5aafb6b5-e4e8-42bd-baf6-3385a06a5825",
-            "text": "E",
+            "text": "Inv.",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "ALWAYS",
@@ -348,7 +348,7 @@
           },
           {
             "id": "bbd7a36c-fcc5-46d8-a927-180ed08a035f",
-            "text": "▼",
+            "text": "Agachar",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "ALWAYS",
@@ -419,7 +419,7 @@
           },
           {
             "id": "049b35dd-999c-4de1-af52-53304659addf",
-            "text": "Q",
+            "text": "Soltar",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "IN_GAME",
@@ -632,7 +632,7 @@
           },
           {
             "id": "68d941b2-ff89-4914-bfea-cb95942ccab5",
-            "text": "T",
+            "text": "Chat",
             "style": "Default",
             "baseInfo": {
               "visibilityType": "IN_GAME",
@@ -946,9 +946,14 @@
               "rightKeycode": [
                 32
               ],
-              "followOption": "CENTER_FOLLOW",
+              "followOption": "FIXED",
               "sneak": true,
-              "sneakKeycode": 42
+              "sneakKeycode": 42,
+              "deadZone": 12,
+              "swipeSprint": true,
+              "sprintThreshold": 80,
+              "canLock": false,
+              "sprintKeycode": 29
             }
           }
         ]
