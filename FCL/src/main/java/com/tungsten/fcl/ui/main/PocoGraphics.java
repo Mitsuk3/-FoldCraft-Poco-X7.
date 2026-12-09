@@ -45,7 +45,8 @@ public final class PocoGraphics {
             return;
         }
         String[] choices = {"Mais FPS — 60 FPS, 60%, 4 chunks", "Estabilidade — 30 FPS, 70%, 6 chunks",
-                "Economia — 30 FPS, 55%, 4 chunks", "Proteção térmica automática", "Chunks em thread separada (Forge)"};
+                "Economia — 30 FPS, 55%, 4 chunks", "Proteção térmica automática", "Chunks em thread separada (Forge)",
+                "Carregamento prioritário — 30 FPS, 65%, 4 chunks"};
         new AlertDialog.Builder(context).setTitle("Desempenho — Poco X7")
                 .setItems(choices, (dialog, index) -> {
                     if (index == 3) {
@@ -56,9 +57,11 @@ public final class PocoGraphics {
                         chunkDialog(activity, profile, version);
                         return;
                     }
-                    PocoGraphicsPolicy.Preset preset = PocoGraphicsPolicy.Preset.values()[index];
+                    PocoGraphicsPolicy.Preset preset = index == 5
+                            ? PocoGraphicsPolicy.Preset.LOADING : PocoGraphicsPolicy.Preset.values()[index];
                     new AlertDialog.Builder(context).setTitle("Aplicar perfil?")
-                            .setMessage("Para Minecraft 1.15.2. Seleciona Krypton Wrapper (OpenGL), reduz detalhes gráficos e altera a escala global do jogo. Desativa resolução fixa e a solicitação de taxa máxima da tela. Mantém mods, controles e mundos. As configurações anteriores são copiadas antes da primeira alteração.")
+                            .setMessage("Para Minecraft 1.15.2. Seleciona Krypton Wrapper (OpenGL), reduz detalhes gráficos e altera a escala global do jogo. Desativa resolução fixa e a solicitação de taxa máxima da tela. Mantém mods, controles e mundos. As configurações anteriores são copiadas antes da primeira alteração."
+                                    + (preset == PocoGraphicsPolicy.Preset.LOADING ? "\n\nAtiva a proteção térmica e tenta ativar as atualizações de terreno em thread separada no Forge, caso a configuração já exista. Se houver falhas gráficas, desative a opção pelo menu Desempenho." : ""))
                             .setPositiveButton("Aplicar", (d, w) -> apply(activity, profile, version, preset))
                             .setNegativeButton("Cancelar", null).show();
                 }).setNegativeButton("Cancelar", null).show();
@@ -95,7 +98,7 @@ public final class PocoGraphics {
                 if (manager != null && manager.isSustainedPerformanceModeSupported()) {
                     settings.put("performanceMode", preset != PocoGraphicsPolicy.Preset.FPS);
                 }
-                if (preset == PocoGraphicsPolicy.Preset.ECO) {
+                if (preset == PocoGraphicsPolicy.Preset.ECO || preset == PocoGraphicsPolicy.Preset.LOADING) {
                     settings.put("pocoThermal", true);
                 }
                 byte[] newOptions = (String.join("\n", PocoGraphicsPolicy.mergeOptions(oldOptions, preset)) + "\n")
@@ -105,6 +108,23 @@ public final class PocoGraphics {
                 backup(menu);
                 atomicWrite(options, newOptions);
                 atomicWrite(menu, newMenu);
+                // Only the explicitly chosen loading preset enables Forge's experimental terrain thread.
+                if (preset == PocoGraphicsPolicy.Preset.LOADING) {
+                    File config = new File(game, "config/forge-client.toml");
+                    if (config.isFile()) {
+                        try {
+                            List<String> lines = Files.readAllLines(config.toPath(), StandardCharsets.UTF_8);
+                            List<String> changed = PocoRuntimePolicy.threadedTerrain(lines, true);
+                            File previous = new File(config.getPath() + ".poco-v07.bak");
+                            if (!previous.exists()) {
+                                Files.copy(config.toPath(), previous.toPath());
+                            }
+                            atomicWrite(config, (String.join("\n", changed) + "\n").getBytes(StandardCharsets.UTF_8));
+                        } catch (Exception e) {
+                            android.util.Log.w("PocoGraphics", "Terrain setting unavailable; retained existing configuration", e);
+                        }
+                    }
+                }
             } catch (Exception e) {
                 failure = e.getMessage() == null ? "Falha ao aplicar perfil gráfico." : e.getMessage();
             }

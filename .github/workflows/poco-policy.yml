@@ -1,7 +1,7 @@
 name: Poco graphics policy tests
 on:
   push:
-    branches: [poco-x7-edition]
+    branches: [poco-x7-edition, poco-sync-prebuild]
     paths:
       - 'FCL/src/main/java/com/tungsten/fcl/ui/main/PocoGraphicsPolicy.java'
       - 'tests/poco/**'

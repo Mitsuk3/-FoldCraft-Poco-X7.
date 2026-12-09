@@ -37,6 +37,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.logging.Level;
 
 public final class GameAssetDownloadTask extends Task<Void> {
@@ -46,6 +48,7 @@ public final class GameAssetDownloadTask extends Task<Void> {
     private final AssetIndexInfo assetIndexInfo;
     private final Path assetIndexFile;
     private final boolean integrityCheck;
+    private final boolean cacheExisting;
     private final List<Task<?>> dependents = new ArrayList<>(1);
     private final List<Task<?>> dependencies = new ArrayList<>();
 
@@ -56,6 +59,12 @@ public final class GameAssetDownloadTask extends Task<Void> {
      * @param version the game version
      */
     public GameAssetDownloadTask(AbstractDependencyManager dependencyManager, Version version, boolean forceDownloadingIndex, boolean integrityCheck) {
+        this(dependencyManager, version, forceDownloadingIndex, integrityCheck, true);
+    }
+
+    public GameAssetDownloadTask(AbstractDependencyManager dependencyManager, Version version, boolean forceDownloadingIndex,
+                                 boolean integrityCheck, boolean cacheExisting) {
+        this.cacheExisting = cacheExisting;
         this.dependencyManager = dependencyManager;
         this.version = version.resolve(dependencyManager.getGameRepository());
         this.assetIndexInfo = this.version.getAssetIndex();
@@ -86,10 +95,18 @@ public final class GameAssetDownloadTask extends Task<Void> {
         }
 
         int progress = 0;
+        int duplicates = 0;
+        Set<String> checked = new HashSet<>();
         for (AssetObject assetObject : index.getObjects().values()) {
             if (isCancelled())
                 throw new InterruptedException();
 
+            // Asset names may alias the same content-addressed file. Verify/download it only once.
+            if (!checked.add(assetObject.getHash() + ":" + assetObject.getSize())) {
+                duplicates++;
+                updateProgress(++progress, index.getObjects().size());
+                continue;
+            }
             Path file = dependencyManager.getGameRepository().getAssetObject(version.getId(), assetIndexInfo.getId(), assetObject);
             boolean download = !Files.isRegularFile(file);
             try {
@@ -108,13 +125,15 @@ public final class GameAssetDownloadTask extends Task<Void> {
                 task.setCacheRepository(dependencyManager.getCacheRepository());
                 task.setCaching(true);
                 dependencies.add(task.withCounter("fcl.install.assets"));
-            } else {
+            } else if (cacheExisting) {
                 dependencyManager.getCacheRepository().tryCacheFile(file, CacheRepository.SHA1, assetObject.getHash());
             }
 
             updateProgress(++progress, index.getObjects().size());
         }
 
+        Logging.LOG.info("Asset scan: unique=" + checked.size() + ", aliases=" + duplicates
+                + ", missing=" + dependencies.size() + ", cacheExisting=" + cacheExisting);
         if (!dependencies.isEmpty()) {
             getProperties().put("total", dependencies.size());
             notifyPropertiesChanged();

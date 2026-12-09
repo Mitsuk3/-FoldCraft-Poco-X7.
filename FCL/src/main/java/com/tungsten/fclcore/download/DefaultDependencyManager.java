@@ -79,6 +79,10 @@ public class DefaultDependencyManager extends AbstractDependencyManager {
 
     @Override
     public Task<?> checkGameCompletionAsync(Version version, boolean integrityCheck) {
+        return checkGameCompletionAsync(version, integrityCheck, true);
+    }
+
+    public Task<?> checkGameCompletionAsync(Version version, boolean integrityCheck, boolean cacheExistingAssets) {
         return Task.allOf(
                 Task.composeAsync(() -> {
                     File versionJar = repository.getVersionJar(version);
@@ -87,7 +91,7 @@ public class DefaultDependencyManager extends AbstractDependencyManager {
                     else
                         return null;
                 }).thenComposeAsync(checkPatchCompletionAsync(version, integrityCheck)),
-                new GameAssetDownloadTask(this, version, GameAssetDownloadTask.DOWNLOAD_INDEX_IF_NECESSARY, integrityCheck),
+                new GameAssetDownloadTask(this, version, GameAssetDownloadTask.DOWNLOAD_INDEX_IF_NECESSARY, integrityCheck, cacheExistingAssets),
                 new GameLibrariesTask(this, version, integrityCheck)
         );
     }

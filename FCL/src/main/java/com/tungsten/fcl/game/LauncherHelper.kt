@@ -145,6 +145,7 @@ class LauncherHelper(
     fun launch() {
         // 同一实例重复触发时忽略，避免正在执行的启动协程被覆盖
         if (launchJob?.isActive == true) return
+        pocoStageStarted = 0L
         LOG.info("Launching game version: $selectedVersion")
         launchingStepsPane.show()
         // 任务列表形式展示各启动阶段，随协程推进打勾
@@ -181,7 +182,14 @@ class LauncherHelper(
     }
 
     /** 进入下一启动阶段：上一真正进入的阶段打勾，当前阶段标记开始 */
+    private var pocoStageStarted = 0L
+
     private fun enterStage(stage: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (pocoStageStarted != 0L) {
+            LOG.info("Poco loading: " + currentStage + " = " + (now - pocoStageStarted) + " ms")
+        }
+        pocoStageStarted = now
         // 按 currentStage 而非列表固定前一项打勾，isNotCheckGame 跳过 dependencies 时不会错位
         currentStage?.let { launchingStepsPane.succeedStage(it) }
         launchingStepsPane.beginStage(stage)
@@ -230,6 +238,8 @@ class LauncherHelper(
 
         runPreLaunchChecks(repository, fclBridge, scannedMods)
         startGame(repository, version, fclBridge, javaVersion)
+        LOG.info("Poco loading: launch handoff = " + (android.os.SystemClock.elapsedRealtime() - pocoStageStarted) + " ms")
+        pocoStageStarted = 0L
     }
 
     /** 补全游戏文件与整合包依赖，任务接入弹窗任务列表复用进度展示 */
@@ -241,7 +251,7 @@ class LauncherHelper(
         enterStage("launch.state.dependencies")
         // 游戏文件补全与整合包依赖补全（若存在）在同一执行器下并行，进度展示在弹窗任务列表
         val tasks = mutableListOf<Task<*>>(
-            dependencyManager.checkGameCompletionAsync(version, integrityCheck)
+            dependencyManager.checkGameCompletionAsync(version, integrityCheck, integrityCheck)
         )
         try {
             val configuration: ModpackConfiguration<*> =

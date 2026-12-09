@@ -28,8 +28,10 @@ public final class PocoGraphicsPolicyTest {
                 check(out.stream().filter(s->s.startsWith(entry.getKey()+":")).count()==1);
                 check(out.contains(entry.getKey()+":"+entry.getValue()));
             }
+            check(out.contains("renderClouds:false"));
+            check(out.contains("enableVsync:false"));
             check(out.equals(PocoGraphicsPolicy.mergeOptions(out,p)));
-            check(PocoGraphicsPolicy.mergeOptions(java.util.Collections.emptyList(),p).size()==9);
+            check(PocoGraphicsPolicy.mergeOptions(java.util.Collections.emptyList(),p).size()==10);
         }
         System.out.println("Passed "+checks+" checks");
     }

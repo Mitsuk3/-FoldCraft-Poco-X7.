@@ -8,7 +8,9 @@ maxFps:60
 fboEnable:true
 fancyGraphics:false
 ao:0
-clouds:false
+renderClouds:false
+biomeBlendRadius:0
+entityShadows:false
 snooperEnabled:true
 enableVsync:false
 pauseOnLostFocus:true
