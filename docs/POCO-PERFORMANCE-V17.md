@@ -1,3 +1,5 @@
 # V0.17 — adaptação automática de tela
 
 Corrige a discrepância entre coordenadas do inventário e a área realmente renderizada. O cursor GUI passa de coordenadas locais do touchpad para a posição da TextureView e então para o framebuffer em cada evento, inclusive escalas fracionárias, barras e resolução fixa. Toques nas barras externas não iniciam cliques. Press/release segue o dedo ativo, sem atraso de 33 ms. Mouse externo usa coordenadas convertidas; câmera relativa preservada. Redimensionamento usa TextureView medida e mantém a proporção de resolução fixa com centralização nos dois eixos. Não força 2400x1080 ou 2712x1220 em qualquer dispositivo. Testes puros de geometria não equivalem a validação no Moto G9 Plus e Poco X7. Não altera versões, mods, hosts ou perfis de desempenho já escolhidos.
+
+Correção de compilação: a largura com cursorOffset é double. PointerGeometry.scaled aceita dimensão fracionária e arredonda somente o resultado final; testes cobrem offsets fracionários e entradas inválidas. A versão continua 0.17, pois a primeira compilação não foi publicada.

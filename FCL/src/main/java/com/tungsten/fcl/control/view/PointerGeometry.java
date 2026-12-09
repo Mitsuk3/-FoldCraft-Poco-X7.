@@ -20,8 +20,8 @@ public final class PointerGeometry {
         return new int[]{Math.max(1,Math.min(w,(int)Math.round(targetW*factor))),
                 Math.max(1,Math.min(h,(int)Math.round(targetH*factor)))};
     }
-    public static int scaled(int extent,double factor) {
-        if(extent<=0||!Double.isFinite(factor)||factor<=0)return 0;
+    public static int scaled(double extent,double factor) {
+        if(!Double.isFinite(extent)||extent<=0||!Double.isFinite(factor)||factor<=0)return 0;
         return Math.max(1,(int)Math.min(Integer.MAX_VALUE,Math.round(extent*factor)));
     }
 }

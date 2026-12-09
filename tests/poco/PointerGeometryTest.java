@@ -25,6 +25,10 @@ public class PointerGeometryTest {
         ok(Float.isNaN(PointerGeometry.project(1,0,0,1)));
         ok(!PointerGeometry.contains(Float.NaN,0,0,0,10,10));
         ok(PointerGeometry.scaled(100,Double.NaN)==0);
+        ok(PointerGeometry.scaled(2400.5,.6)==1440);
+        ok(PointerGeometry.scaled(2400.75,1)==2401);
+        ok(PointerGeometry.scaled(Double.NaN,.6)==0);
+        ok(PointerGeometry.scaled(2712.25,.75)==2034);
         System.out.println(checks+" pointer geometry checks passed");
     }
 }
