@@ -21,7 +21,6 @@ import com.tungsten.fcl.game.FCLGameRepository;
 import com.tungsten.fcl.setting.Profile;
 import com.tungsten.fcl.setting.Profiles;
 import com.tungsten.fcl.ui.UIManager;
-import com.tungsten.fcl.ui.download.modpack.LocalModpackPage;
 import com.tungsten.fcl.ui.download.modpack.ModpackSelectionPage;
 import com.tungsten.fclcore.game.Library;
 import com.tungsten.fclcore.game.Version;
@@ -232,8 +231,7 @@ public final class PocoSession {
         manager.getDownloadUI().dismissCurrentTempPage();
         manager.getDownloadUI().showTempPage(page);
         if (validLink(link)) {
-            copy(context, link);
-            Toast.makeText(context, "Link copiado. Escolha o pacote remoto e cole o link.", Toast.LENGTH_LONG).show();
+            page.downloadFromUrl(link);
         }
     }
 

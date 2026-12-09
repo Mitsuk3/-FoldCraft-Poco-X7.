@@ -269,6 +269,13 @@
                     android:text="Criar host (mundo LAN)"
                     app:ripple="true" />
                 <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/poco_cloud_host"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Host na nuvem (experimental)"
+                    app:ripple="true" />
+                <com.tungsten.fcllibrary.component.view.FCLButton
                     android:id="@+id/poco_join_code"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

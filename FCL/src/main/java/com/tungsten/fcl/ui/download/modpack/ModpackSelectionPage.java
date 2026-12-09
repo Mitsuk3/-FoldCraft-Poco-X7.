@@ -77,64 +77,66 @@ public class ModpackSelectionPage extends FCLPage implements View.OnClickListene
     }
 
     private void onChooseRemoteFile() {
-        ModpackUrlDialog dialog = new ModpackUrlDialog(getContext(), urlString -> {
-            try {
-                URL url = new URL(urlString);
-                if (urlString.endsWith("server-manifest.json")) {
-                    // if urlString ends with .json, we assume that the url is server-manifest.json
-                    TaskDialog taskDialog = new TaskDialog(getContext(), new TaskCancellationAction(AppCompatDialog::dismiss));
-                    taskDialog.setTitle(getContext().getString(R.string.message_downloading));
-                    TaskExecutor executor = new GetTask(url).whenComplete(Schedulers.androidUIThread(), (result, e) -> {
-                        ServerModpackManifest manifest = JsonUtils.fromMaybeMalformedJson(result, ServerModpackManifest.class);
-                        if (manifest == null) {
-                            Toast.makeText(getContext(), getContext().getString(R.string.modpack_type_server_malformed), Toast.LENGTH_SHORT).show();
-                        } else if (e == null) {
-                            RemoteModpackPage page = new RemoteModpackPage(getContext(), FCLPage.PAGE_ID_TEMP, profile, updateVersion, manifest);
-                            if (updateVersion == null) {
-                                UIManager.getInstance().getDownloadUI().dismissCurrentTempPage();
-                                UIManager.getInstance().getDownloadUI().showTempPage(page);
-                            } else {
-                                UIManager.getInstance().getManageUI().dismissCurrentTempPage();
-                                UIManager.getInstance().getManageUI().showTempPage(page);
-                            }
-                        } else {
-                            Toast.makeText(getContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
-                        }
-                    }).executor();
-                    taskDialog.setExecutor(executor);
-                    taskDialog.show();
-                    executor.start();
-                } else {
-                    // otherwise we still consider the file as modpack zip file
-                    // since casually the url may not ends with ".zip"
-                    Path modpack = Files.createTempFile("modpack", ".zip");
-
-                    TaskDialog taskDialog = new TaskDialog(getContext(), new TaskCancellationAction(AppCompatDialog::dismiss));
-                    taskDialog.setTitle(getContext().getString(R.string.message_downloading));
-                    TaskExecutor executor = new FileDownloadTask(url, modpack.toFile(), null)
-                            .whenComplete(Schedulers.androidUIThread(), e -> {
-                                if (e == null) {
-                                    LocalModpackPage page = new LocalModpackPage(getContext(), FCLPage.PAGE_ID_TEMP, profile, updateVersion, modpack.toFile());
-                                    if (updateVersion == null) {
-                                        UIManager.getInstance().getDownloadUI().dismissCurrentTempPage();
-                                        UIManager.getInstance().getDownloadUI().showTempPage(page);
-                                    } else {
-                                        UIManager.getInstance().getManageUI().dismissCurrentTempPage();
-                                        UIManager.getInstance().getManageUI().showTempPage(page);
-                                    }
-                                } else {
-                                    Toast.makeText(getContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
-                                }
-                            }).executor();
-                    taskDialog.setExecutor(executor);
-                    taskDialog.show();
-                    executor.start();
-                }
-            } catch (IOException e) {
-                Toast.makeText(getContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
-            }
-        });
+        ModpackUrlDialog dialog = new ModpackUrlDialog(getContext(), this::downloadFromUrl);
         dialog.show();
+    }
+
+    public void downloadFromUrl(String urlString) {
+        try {
+            URL url = new URL(urlString);
+            if (urlString.endsWith("server-manifest.json")) {
+                // if urlString ends with .json, we assume that the url is server-manifest.json
+                TaskDialog taskDialog = new TaskDialog(getContext(), new TaskCancellationAction(AppCompatDialog::dismiss));
+                taskDialog.setTitle(getContext().getString(R.string.message_downloading));
+                TaskExecutor executor = new GetTask(url).whenComplete(Schedulers.androidUIThread(), (result, e) -> {
+                    ServerModpackManifest manifest = JsonUtils.fromMaybeMalformedJson(result, ServerModpackManifest.class);
+                    if (manifest == null) {
+                        Toast.makeText(getContext(), getContext().getString(R.string.modpack_type_server_malformed), Toast.LENGTH_SHORT).show();
+                    } else if (e == null) {
+                        RemoteModpackPage page = new RemoteModpackPage(getContext(), FCLPage.PAGE_ID_TEMP, profile, updateVersion, manifest);
+                        if (updateVersion == null) {
+                            UIManager.getInstance().getDownloadUI().dismissCurrentTempPage();
+                            UIManager.getInstance().getDownloadUI().showTempPage(page);
+                        } else {
+                            UIManager.getInstance().getManageUI().dismissCurrentTempPage();
+                            UIManager.getInstance().getManageUI().showTempPage(page);
+                        }
+                    } else {
+                        Toast.makeText(getContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                }).executor();
+                taskDialog.setExecutor(executor);
+                taskDialog.show();
+                executor.start();
+            } else {
+                // otherwise we still consider the file as modpack zip file
+                // since casually the url may not ends with ".zip"
+                Path modpack = Files.createTempFile("modpack", ".zip");
+
+                TaskDialog taskDialog = new TaskDialog(getContext(), new TaskCancellationAction(AppCompatDialog::dismiss));
+                taskDialog.setTitle(getContext().getString(R.string.message_downloading));
+                TaskExecutor executor = new FileDownloadTask(url, modpack.toFile(), null)
+                        .whenComplete(Schedulers.androidUIThread(), e -> {
+                            if (e == null) {
+                                LocalModpackPage page = new LocalModpackPage(getContext(), FCLPage.PAGE_ID_TEMP, profile, updateVersion, modpack.toFile());
+                                if (updateVersion == null) {
+                                    UIManager.getInstance().getDownloadUI().dismissCurrentTempPage();
+                                    UIManager.getInstance().getDownloadUI().showTempPage(page);
+                                } else {
+                                    UIManager.getInstance().getManageUI().dismissCurrentTempPage();
+                                    UIManager.getInstance().getManageUI().showTempPage(page);
+                                }
+                            } else {
+                                Toast.makeText(getContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
+                        }).executor();
+                taskDialog.setExecutor(executor);
+                taskDialog.show();
+                executor.start();
+            }
+        } catch (IOException e) {
+            Toast.makeText(getContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
 
