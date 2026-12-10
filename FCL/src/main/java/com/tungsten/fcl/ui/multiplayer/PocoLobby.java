@@ -120,7 +120,7 @@ public final class PocoLobby {
         return obj("nick",nick,"skin",encoded,"slim",slim);
     }
     private static EditText field(Activity a,String hint,String value){
-        EditText e=new EditText(a);e.setSingleLine(true);e.setHint(hint);e.setText(value);return e;}
+        EditText e=new EditText(a);e.setSingleLine(true);e.setHint(hint);e.setText(value);AstraLobbyPanel.field(a,e);return e;}
     private static LinearLayout column(Activity a){
         LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);int p=(int)(16*a.getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);return l;}
     private static CheckBox share(Activity a){
@@ -128,19 +128,22 @@ public final class PocoLobby {
     public static void create(Context c){
         if(!(c instanceof Activity a))return;
         LinearLayout form=column(a);EditText name=field(a,"Nome da sala","Meu mundo");EditText nick=field(a,"Apelido (sem cadastro)",currentNick());
-        form.addView(name);form.addView(nick);
+        form.addView(AstraLobbyPanel.text(a,"Nome da sala",13,true));AstraLobbyPanel.add(form,name,a);
+        form.addView(AstraLobbyPanel.text(a,"Apelido",13,true));AstraLobbyPanel.add(form,nick,a);
         RadioGroup types=new RadioGroup(a);RadioButton p2p=new RadioButton(a),cloud=new RadioButton(a);
         p2p.setId(View.generateViewId());cloud.setId(View.generateViewId());
         p2p.setText("P2P — LAN virtual");cloud.setText("Servidor — permanece ativo quando você sai");
+        AstraLobbyPanel.choice(p2p);AstraLobbyPanel.choice(cloud);
+        form.addView(AstraLobbyPanel.text(a,"Tipo de hospedagem",13,true));
         types.addView(p2p);types.addView(cloud);types.check(p2p.getId());form.addView(types);
-        CheckBox share=share(a);form.addView(share);
-        CheckBox sharePack=new CheckBox(a);sharePack.setText("Compartilhar Forge 1.15.2 e mods da versão selecionada com convidados aprovados");sharePack.setChecked(false);form.addView(sharePack);
-        TextView info=new TextView(a);info.setText("Use um apelido. P2P roda no aparelho; servidor dedicado precisa estar configurado.");
+        CheckBox share=share(a);AstraLobbyPanel.choice(share);form.addView(share);
+        CheckBox sharePack=new CheckBox(a);sharePack.setText("Compartilhar Forge 1.15.2 e mods da versão selecionada com convidados aprovados");sharePack.setChecked(false);AstraLobbyPanel.choice(sharePack);form.addView(sharePack);
+        TextView info=AstraLobbyPanel.text(a,"P2P roda no aparelho. Servidor dedicado precisa estar configurado.",13,false);
         form.addView(info,0);
-        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);scroll.addView(form);
-        AlertDialog createDialog=new AlertDialog.Builder(a).setTitle("Criar host").setView(scroll)
-            .setPositiveButton("Criar sala",null).setNegativeButton("Cancelar",null).create();
-        createDialog.setOnShowListener(d->createDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        LinearLayout footer=AstraLobbyPanel.column(a);
+        AlertDialog createDialog=AstraLobbyPanel.create(a,"Criar host","MULTIJOGADOR  /  NOVA SALA",form,footer);
+        Button cancel=AstraLobbyPanel.button(a,"Cancelar",false,createDialog::dismiss);
+        Button create=AstraLobbyPanel.button(a,"Criar sala",true,()->{
                 String n=nick.getText().toString().trim(),room=name.getText().toString().trim();
                 if(!n.matches("[A-Za-z0-9_]{1,16}")||room.isEmpty()||room.length()>48){
                     message(a,"Confira o apelido e o nome da sala.");return;}
@@ -151,8 +154,9 @@ public final class PocoLobby {
                     return;}
                 createDialog.dismiss();
                 open(a,"create",b,true,sharePack.isChecked()&&"p2p".equals(mode));
-            }));
-        createDialog.show();
+            });
+        footer.addView(AstraLobbyPanel.actions(a,cancel,create));
+        AstraLobbyPanel.show(a,createDialog);
     }
     public static void join(Context c,String code){
         if(!(c instanceof Activity a))return;
@@ -266,32 +270,36 @@ public final class PocoLobby {
         },failures==0?30000:retryDelay(failures-1));
     }
     private static final class Screen {
-        final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack;AlertDialog dialog;
+        final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack,copyCode;AlertDialog dialog;
         JSONObject last;boolean busy;boolean stopped;String mode="";
         final Runnable tick=this::refresh;
         Screen(Activity a,Room r){
             this(a,r,false);}
         Screen(Activity a,Room r,boolean inGame){
-            this.a=a;room=r;this.inGame=inGame;root=column(a);title=new TextView(a);title.setTextSize(23);root.addView(title);
-            status=new TextView(a);root.addView(status);players=new LinearLayout(a);players.setOrientation(LinearLayout.VERTICAL);root.addView(players);
-            action=button("Entrar no mundo",this::enter);root.addView(action);if(inGame)action.setVisibility(View.GONE);
+            this.a=a;room=r;this.inGame=inGame;root=AstraLobbyPanel.column(a);title=AstraLobbyPanel.text(a,"",24,true);root.addView(title);
+            status=AstraLobbyPanel.text(a,"",13,false);root.addView(status);players=new LinearLayout(a);players.setOrientation(LinearLayout.VERTICAL);root.addView(players);
+            action=button("Entrar no mundo",this::enter);AstraLobbyPanel.add(root,action,a);if(inGame)action.setVisibility(View.GONE);
             syncPack=button(room.owner?"Disponibilizar Minecraft, Forge e mods":"Baixar Minecraft, Forge e mods",this::syncPack);
-            syncPack.setEnabled(false);root.addView(syncPack);if(inGame)syncPack.setVisibility(View.GONE);
-            ready=button("Pronto",()->change("ready",obj("ready",true)));root.addView(ready);
-            root.addView(button("Copiar código",()->{
-                ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");}));
+            syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
+            ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
+            copyCode=button("Copiar código",()->{
+                ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
         }
         Button button(String text,Runnable r){
-            Button b=new Button(a);b.setText(text);b.setOnClickListener(v->r.run());return b;}
+            return AstraLobbyPanel.button(a,text,"Entrar no mundo".equals(text)||"Pronto".equals(text),r);}
         void show(){
-            ScrollView scroll=new ScrollView(a);scroll.addView(root);
-            dialog=new AlertDialog.Builder(a).setTitle("Sala de espera").setView(scroll)
-                .setNeutralButton("Voltar ao menu",(d,w)->{})
-                .setNegativeButton(inGame?"Fechar":"Sair da sala",(d,w)->{
-                    if(!inGame)leave();}).create();
+            LinearLayout footer=AstraLobbyPanel.column(a);
+            footer.addView(AstraLobbyPanel.actions(a,ready,copyCode));
+            dialog=AstraLobbyPanel.create(a,"Sala de espera","MULTIJOGADOR  /  SUA SESSÃO",root,footer);
+            Button back=AstraLobbyPanel.button(a,"Voltar ao menu",false,dialog::dismiss);
+            Button exit=AstraLobbyPanel.button(a,inGame?"Fechar":"Sair da sala",false,()->{
+                if(!inGame)leave();
+                dialog.dismiss();
+            });
+            AstraLobbyPanel.add(footer,AstraLobbyPanel.actions(a,back,exit),a);
             dialog.setOnDismissListener(d->{
                 stopped=true;UI.removeCallbacks(tick);});
-            dialog.show();refresh();
+            AstraLobbyPanel.show(a,dialog);refresh();
         }
         void refresh(){
             if(stopped||!alive(a)||busy)return;busy=true;
@@ -322,12 +330,12 @@ public final class PocoLobby {
                 LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                 ImageView img=new ImageView(a);Bitmap h=head(p.optString("skin"));if(h!=null)img.setImageBitmap(h);else img.setImageResource(android.R.drawable.ic_menu_myplaces);
                 int dp=(int)(40*a.getResources().getDisplayMetrics().density);row.addView(img,new LinearLayout.LayoutParams(dp,dp));
-                TextView text=new TextView(a);text.setText("  "+p.optString("nick")+" — "+(p.optBoolean("owner")?"Anfitrião":!p.optBoolean("approved")?"Aguardando aprovação":p.optBoolean("ready")?"Pronto":"Na sala")+(p.optBoolean("online")?"":" (ausente)"));
+                TextView text=AstraLobbyPanel.text(a,"",14,true);text.setText("  "+p.optString("nick")+" — "+(p.optBoolean("owner")?"Anfitrião":!p.optBoolean("approved")?"Aguardando aprovação":p.optBoolean("ready")?"Pronto":"Na sala")+(p.optBoolean("online")?"":" (ausente)"));
                 row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
                 if(room.owner&&!p.optBoolean("owner")&&!p.optBoolean("approved")){
                     String id=p.optString("id");row.addView(button("Aceitar",()->change("approve",obj("id",id,"allow",true))));row.addView(button("Recusar",()->change("approve",obj("id",id,"allow",false))));
                 }
-                players.addView(row);
+                AstraLobbyPanel.player(a,row);AstraLobbyPanel.add(players,row,a);
             }
             if(!inGame&&room.owner&&"cloud".equals(mode)){
                 players.addView(button("Gerenciar servidor",()->PocoCloudHost.show(a)));
