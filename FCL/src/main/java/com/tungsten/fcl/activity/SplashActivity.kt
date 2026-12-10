@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
+import android.view.View
 import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.app.ActivityOptionsCompat
@@ -179,13 +180,37 @@ class SplashActivity : FCLActivity() {
     private fun showLayoutChooser() {
         if (layoutDialog?.isShowing == true || isFinishing || isDestroyed) return
         var selected = if (AstraLayout.isJojo(this)) 1 else 0
-        val choices = arrayOf(
-            getString(R.string.astra_layout_start_normal),
-            getString(R.string.astra_layout_start_jojo)
-        )
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+        val choices = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val labels = intArrayOf(R.string.astra_layout_start_normal, R.string.astra_layout_start_jojo)
+        val cards = labels.mapIndexed { index, label ->
+            android.widget.RadioButton(this).apply {
+                id = View.generateViewId()
+                setText(label)
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 16f
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                buttonTintList = android.content.res.ColorStateList.valueOf(0xFFD1B0FF.toInt())
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                minHeight = dp(88)
+                setBackgroundResource(if (index == 1) R.drawable.astra_jojo_hero else R.drawable.astra_panel)
+                layoutParams = android.widget.RadioGroup.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(4), 0, dp(4), 0)
+                }
+                choices.addView(this)
+            }
+        }
+        choices.check(cards[selected].id)
+        choices.setOnCheckedChangeListener { _, checkedId ->
+            selected = if (checkedId == cards[1].id) 1 else 0
+        }
         layoutDialog = AlertDialog.Builder(this)
             .setTitle(R.string.astra_layout_start_title)
-            .setSingleChoiceItems(choices, selected) { _, which -> selected = which }
+            .setView(choices)
             .setCancelable(false)
             .setPositiveButton(R.string.astra_layout_start_continue) { _, _ ->
                 AstraLayout.setJojo(this, selected == 1)

@@ -3,30 +3,36 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="10dp">
+    android:padding="6dp">
 
     <LinearLayout
         android:id="@+id/astra_home_banner"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:background="@drawable/astra_jojo_hero"
+        android:layout_height="0dp"
+        android:layout_marginEnd="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/astra_jojo_landscape_hero"
         android:orientation="vertical"
-        android:padding="12dp"
+        android:gravity="center_vertical"
+        android:padding="10dp"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toStartOf="@id/skin_viewer"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toTopOf="@id/poco_shortcuts"
-        app:layout_constraintVertical_bias="0.14">
+        app:layout_constraintVertical_bias="0.5">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/astra_jojo_headline" android:textColor="#F6E3A1" android:textSize="22sp" android:textStyle="bold" />
+            android:text="@string/astra_jojo_headline" android:textColor="#F6E3A1" android:textSize="20sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="6dp" android:text="@string/astra_jojo_subtitle"
             android:textColor="#E7D5FC" android:textSize="12sp" />
         <com.tungsten.fcllibrary.component.view.FCLButton
             android:id="@+id/astra_jojo_library"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="8dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            app:auto_padding="false"
             android:text="@string/astra_jojo_library"
             android:textSize="12sp"
             app:ripple="true" />
@@ -117,9 +123,9 @@
         android:layout_height="0dp"
         app:layout_constraintBottom_toTopOf="@id/poco_shortcuts"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHeight_percent="0.8"
+        android:layout_marginBottom="6dp"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintWidth_percent="0.5" />
+        app:layout_constraintWidth_percent="0.42" />
 
     <androidx.appcompat.widget.LinearLayoutCompat
         android:id="@+id/poco_shortcuts"
@@ -137,7 +143,11 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_margin="4dp"
+            android:layout_margin="2dp"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="8dp"
+            android:textSize="12sp"
+            app:auto_padding="false"
             android:text="@string/poco_host_label"
             app:ripple="true" />
 
@@ -146,7 +156,11 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_margin="4dp"
+            android:layout_margin="2dp"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="8dp"
+            android:textSize="12sp"
+            app:auto_padding="false"
             android:text="@string/poco_skin_label"
             app:ripple="true" />
 
@@ -155,7 +169,11 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_margin="4dp"
+            android:layout_margin="2dp"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="8dp"
+            android:textSize="12sp"
+            app:auto_padding="false"
             android:text="@string/poco_controls_label"
             app:ripple="true" />
 
@@ -164,7 +182,11 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_margin="4dp"
+            android:layout_margin="2dp"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="8dp"
+            android:textSize="12sp"
+            app:auto_padding="false"
             android:text="Desempenho"
             app:ripple="true" />
     </androidx.appcompat.widget.LinearLayoutCompat>

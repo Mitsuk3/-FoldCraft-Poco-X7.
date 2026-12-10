@@ -750,7 +750,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             params.marginEnd = rightMenuWidth
         } else {
             params.width = 0
-            params.matchConstraintPercentWidth = 0.5f
+            params.matchConstraintPercentWidth = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) 0.42f else 0.5f
             params.marginEnd = 0
         }
         skin.layoutParams = params
