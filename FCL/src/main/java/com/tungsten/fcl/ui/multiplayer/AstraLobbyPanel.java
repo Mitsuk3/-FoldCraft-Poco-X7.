@@ -144,7 +144,7 @@ final class AstraLobbyPanel {
         LinearLayout.LayoutParams bottom = new LinearLayout.LayoutParams(-1, -2);
         bottom.topMargin = dp(a, 8);
         panel.addView(footer, bottom);
-        return new AlertDialog.Builder(a).setView(panel, 0, 0, 0, 0).create();
+        return new AlertDialog.Builder(a).setView(panel).create();
     }
 
     static void show(Activity a, AlertDialog dialog) {
