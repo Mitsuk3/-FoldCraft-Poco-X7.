@@ -207,7 +207,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             uiLayout.post {
                 ThemeEngine.getInstance().registerEvent(leftMenu) {
                     leftMenu.background = GradientDrawable().apply {
-                        setColor(ThemeEngine.getInstance().getTheme().getSurfaceColor())
+                        setColor(ThemeEngine.getInstance().getTheme().surfaceColor)
                         shape = GradientDrawable.RECTANGLE
                         ConvertUtils.dip2px(this@MainActivity, 8f).toFloat().apply {
                             cornerRadii = floatArrayOf(0f, 0f, this, this, this, this, 0f, 0f)
@@ -1181,7 +1181,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             cornerRadius = ConvertUtils.dip2px(this@MainActivity, 8f).toFloat()
             setStroke(
                 ConvertUtils.dip2px(this@MainActivity, 1f),
-                ThemeEngine.getInstance().getTheme().getOpaqueLtColor()
+                ThemeEngine.getInstance().getTheme().opaqueLtColor
             )
         }
     }
