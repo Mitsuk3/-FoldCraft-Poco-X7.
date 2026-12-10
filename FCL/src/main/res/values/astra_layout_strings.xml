@@ -11,4 +11,11 @@
     <string name="astra_layout_start_normal">Normal — current interface</string>
     <string name="astra_layout_start_jojo">JoJo — new violet and gold interface</string>
     <string name="astra_layout_start_continue">Continue</string>
+    <string name="astra_jojo_profile">Skin preview</string>
+    <string name="astra_jojo_modpacks">Modpacks</string>
+    <string name="astra_jojo_mods">Mods</string>
+    <string name="astra_jojo_worlds">Worlds</string>
+    <string name="astra_jojo_shaders">Shaders</string>
+    <string name="astra_jojo_textures">Textures</string>
+    <string name="astra_jojo_performance">Performance</string>
 </resources>

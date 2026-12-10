@@ -99,6 +99,12 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
             });
         }
 
+        bindJojoDownload(R.id.astra_jojo_modpacks, com.tungsten.fcl.ui.download.DownloadUI.PAGE_ID_DOWNLOAD_MODPACK);
+        bindJojoManage(R.id.astra_jojo_mods, 3);
+        bindJojoManage(R.id.astra_jojo_worlds, 4);
+        bindJojoManage(R.id.astra_jojo_shaders, 6);
+        bindJojoManage(R.id.astra_jojo_textures, 5);
+
         skinViewer = findViewById(R.id.skin_viewer);
         renderer = new SkinRenderer(getContext());
         skinViewer.setRenderer(renderer, 5f);
@@ -175,6 +181,35 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
         }
     }
 
+
+    private void bindJojoDownload(int viewId, int pageId) {
+        View button = getContentView().findViewById(viewId);
+        if (button == null) return;
+        button.setOnClickListener(v -> {
+            UIManager manager = UIManager.getInstance();
+            com.tungsten.fcl.ui.download.DownloadUI target = manager.getDownloadUI();
+            manager.switchUI(target);
+            target.showDownloadPage(pageId);
+        });
+    }
+
+    private void bindJojoManage(int viewId, int position) {
+        View button = getContentView().findViewById(viewId);
+        if (button == null) return;
+        button.setOnClickListener(v -> {
+            UIManager manager = UIManager.getInstance();
+            com.tungsten.fcl.setting.Profile profile = com.tungsten.fcl.setting.Profiles.getSelectedProfile();
+            String version = profile.getSelectedVersion();
+            if (version == null) {
+                manager.switchUI(manager.getVersionUI());
+                return;
+            }
+            com.tungsten.fcl.ui.manage.ManageUI target = manager.getManageUI();
+            target.setVersion(version, profile);
+            manager.switchUI(target);
+            target.showPage(position);
+        });
+    }
 
     private void checkAnnouncement() {
         try {

@@ -11,4 +11,11 @@
     <string name="astra_layout_start_normal">Normal — interface antiga</string>
     <string name="astra_layout_start_jojo">JoJo — nova interface roxa e dourada</string>
     <string name="astra_layout_start_continue">Continuar</string>
+    <string name="astra_jojo_profile">Prévia da skin</string>
+    <string name="astra_jojo_modpacks">Modpacks</string>
+    <string name="astra_jojo_mods">Mods</string>
+    <string name="astra_jojo_worlds">Mundos</string>
+    <string name="astra_jojo_shaders">Shaders</string>
+    <string name="astra_jojo_textures">Texturas</string>
+    <string name="astra_jojo_performance">Desempenho</string>
 </resources>

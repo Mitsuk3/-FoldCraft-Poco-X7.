@@ -153,6 +153,10 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         modpackHandled = savedInstanceState?.getBoolean("modpack_handled") ?: false
         instance = WeakReference(this)
         sharedPreferences = getSharedPreferences("launcher", MODE_PRIVATE)
+        if (intent.hasExtra("astra_start_jojo")) {
+            com.tungsten.fcl.ui.AstraLayout.setJojo(this, intent.getBooleanExtra("astra_start_jojo", false))
+            intent.removeExtra("astra_start_jojo")
+        }
         binding = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) {
             ActivityMainBinding.bind(layoutInflater.inflate(R.layout.activity_main_jojo, null))
         } else ActivityMainBinding.inflate(layoutInflater)
@@ -286,6 +290,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                 uiManager.init()
                 // 滑动切换页面时同步左侧菜单高亮与标题（复用 setSelected 触发 onSelect 的机制）
                 uiManager.pageSelectedListener = { position ->
+                    refreshJojoNavigation(position)
                     when (position) {
                         0 -> {
                             refreshMenuView(home)
@@ -346,6 +351,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                 astraNavControls.setOnClickListener { controller.performClick() }
                 astraNavMultiplayer.setOnClickListener { multiplayer.performClick() }
                 astraNavSettings.setOnClickListener { setting.performClick() }
+                findViewById<View>(R.id.astra_jojo_change_layout)?.setOnClickListener { setting.performClick() }
                 home.setOnSelectListener(this@MainActivity)
                 manage.setOnSelectListener(this@MainActivity)
                 download.setOnSelectListener(this@MainActivity)
@@ -353,6 +359,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                 multiplayer.setOnSelectListener(this@MainActivity)
                 setting.setOnSelectListener(this@MainActivity)
                 home.setSelected(true)
+                refreshJojoNavigation(0)
                 home.setOnLongClickListener {
                     shareLogFile(this@MainActivity, FCLPath.getLatestGameLog())
                     true
@@ -750,7 +757,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             params.marginEnd = rightMenuWidth
         } else {
             params.width = 0
-            params.matchConstraintPercentWidth = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) 0.42f else 0.5f
+            params.matchConstraintPercentWidth = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) 0.38f else 0.5f
             params.marginEnd = 0
         }
         skin.layoutParams = params
@@ -1173,12 +1180,34 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         }
     }
 
+    private fun refreshJojoNavigation(position: Int) {
+        if (!com.tungsten.fcl.ui.AstraLayout.isJojo(this)) return
+        val active = when (position) {
+            0 -> binding.astraNavHome
+            1 -> binding.astraNavManage
+            2 -> binding.astraNavDownloads
+            3 -> binding.astraNavControls
+            4 -> binding.astraNavMultiplayer
+            5 -> binding.astraNavSettings
+            7 -> binding.astraNavLibrary
+            else -> null
+        }
+        listOf(binding.astraNavHome, binding.astraNavLibrary, binding.astraNavManage,
+            binding.astraNavDownloads, binding.astraNavControls, binding.astraNavMultiplayer,
+            binding.astraNavSettings).forEach { button ->
+            button.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                if (button === active) 0xFF7828C8.toInt() else 0xFF21172F.toInt())
+            button.setTextColor(0xFFF5EDFF.toInt())
+        }
+    }
+
     private fun updateColor() {
         if (isDestroyed || isFinishing) return
         binding.apply {
             start.background = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this@MainActivity)) {
                 getDrawable(R.drawable.astra_jojo_action)
             } else createBackground()
+            refreshJojoNavigation(uiLayout.currentItem)
         }
     }
 
