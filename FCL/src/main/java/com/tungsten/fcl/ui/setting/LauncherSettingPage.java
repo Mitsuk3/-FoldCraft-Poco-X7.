@@ -453,6 +453,13 @@ public class LauncherSettingPage extends FCLPage implements LauncherSettingAdapt
                 // 立即生效：重建 Activity 重新走 attachBaseContext 应用新缩放
                 getActivity().recreate();
                 break;
+            case SPINNER_ASTRA_LAYOUT:
+                if (position < 0 || position > 1) return;
+                boolean jojo = position == 1;
+                if (com.tungsten.fcl.ui.AstraLayout.isJojo(getContext()) == jojo) return;
+                com.tungsten.fcl.ui.AstraLayout.setJojo(getContext(), jojo);
+                getActivity().recreate();
+                break;
             case SPINNER_THEME_MODE:
                 // 初始化/复用 bind 的回调与当前值相同，忽略；实际切换才生效
                 if (position == sharedPreferences.getInt("themeMode", 0)) return;

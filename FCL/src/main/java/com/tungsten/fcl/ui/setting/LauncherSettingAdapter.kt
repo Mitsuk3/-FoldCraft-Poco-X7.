@@ -70,6 +70,7 @@ enum class LauncherSettingTag {
     SPINNER_LANGUAGE,
     SPINNER_UI_SCALE,
     SPINNER_THEME_MODE,
+    SPINNER_ASTRA_LAYOUT,
     SPINNER_VERSION_LIST_SOURCE,
     SPINNER_FILE_DOWNLOAD_SOURCE,
 
@@ -145,6 +146,13 @@ class LauncherSettingAdapter(
         )
         val uiScaleList = UiScale.SCALES.map { "$it%" }
         return listOf(
+            Row.SpinnerRow(
+                R.string.astra_layout_label,
+                listOf(context.getString(R.string.astra_layout_normal), context.getString(R.string.astra_layout_jojo)),
+                if (com.tungsten.fcl.ui.AstraLayout.isJojo(context)) 1 else 0,
+                LauncherSettingTag.SPINNER_ASTRA_LAYOUT,
+                R.string.astra_layout_desc,
+            ),
             Row.SpinnerRow(
                 R.string.settings_launcher_language, languageList,
                 LocaleUtils.getLanguage(context), LauncherSettingTag.SPINNER_LANGUAGE,
@@ -500,7 +508,7 @@ class LauncherSettingAdapter(
         ThemeEngine.getInstance().unregisterEvent(holder.itemView)
         ThemeEngine.getInstance().registerEvent(holder.itemView) {
             holder.itemView.backgroundTintList =
-                ColorStateList.valueOf(ThemeEngine.getInstance().getTheme().ltColor)
+                ColorStateList.valueOf(if (com.tungsten.fcl.ui.AstraLayout.isJojo(context)) 0xFF302040.toInt() else ThemeEngine.getInstance().getTheme().ltColor)
         }
         // 行下方的作用描述
         holder.itemView.findViewById<FCLTextView>(R.id.description)?.let { description ->

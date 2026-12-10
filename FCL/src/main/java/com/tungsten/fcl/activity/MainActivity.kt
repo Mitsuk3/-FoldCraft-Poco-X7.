@@ -152,8 +152,10 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         super.onCreate(savedInstanceState)
         modpackHandled = savedInstanceState?.getBoolean("modpack_handled") ?: false
         instance = WeakReference(this)
-        binding = ActivityMainBinding.inflate(layoutInflater)
         sharedPreferences = getSharedPreferences("launcher", MODE_PRIVATE)
+        binding = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) {
+            ActivityMainBinding.bind(layoutInflater.inflate(R.layout.activity_main_jojo, null))
+        } else ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // 协议版本更新后，进程被回收再由系统直接恢复主界面时不会经过启动页：回到启动页重新确认
         if (!LegalAgreement.isAccepted(this)) {
@@ -207,7 +209,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             uiLayout.post {
                 ThemeEngine.getInstance().registerEvent(leftMenu) {
                     leftMenu.background = GradientDrawable().apply {
-                        setColor(ThemeEngine.getInstance().getTheme().surfaceColor)
+                        setColor(if (com.tungsten.fcl.ui.AstraLayout.isJojo(this@MainActivity)) 0xFF160C26.toInt() else ThemeEngine.getInstance().getTheme().surfaceColor)
                         shape = GradientDrawable.RECTANGLE
                         ConvertUtils.dip2px(this@MainActivity, 8f).toFloat().apply {
                             cornerRadii = floatArrayOf(0f, 0f, this, this, this, this, 0f, 0f)
@@ -624,6 +626,10 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
      *  回调会持有已销毁实例，这里需跳过 */
     private fun loadBackground() {
         if (isDestroyed || isFinishing) return
+        if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) {
+            binding.background.setBackgroundResource(R.drawable.astra_jojo_backdrop)
+            return
+        }
         ImageUtil.loadInto(
             binding.background,
             ThemeEngine.getInstance().getTheme().getBackground(this)
@@ -1170,7 +1176,9 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     private fun updateColor() {
         if (isDestroyed || isFinishing) return
         binding.apply {
-            start.background = createBackground()
+            start.background = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this@MainActivity)) {
+                getDrawable(R.drawable.astra_jojo_action)
+            } else createBackground()
         }
     }
 
@@ -1267,7 +1275,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     fun shouldPlayVideo(): Boolean {
-        return File(FCLPath.LIVE_BACKGROUND_PATH).exists()
+        return !com.tungsten.fcl.ui.AstraLayout.isJojo(this) && File(FCLPath.LIVE_BACKGROUND_PATH).exists()
     }
 
     fun setupLiveBackground() {

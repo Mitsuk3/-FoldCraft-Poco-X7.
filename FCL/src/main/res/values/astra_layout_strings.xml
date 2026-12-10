@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_layout_label">Launcher layout</string>
+    <string name="astra_layout_normal">Normal</string>
+    <string name="astra_layout_jojo">JoJo</string>
+    <string name="astra_layout_desc">Choose the visual layout. All game versions remain supported.</string>
+    <string name="astra_jojo_headline">ASTRA • JOJO</string>
+    <string name="astra_jojo_subtitle">Your next adventure starts here.</string>
+    <string name="astra_jojo_library">Open library</string>
+</resources>

@@ -36,7 +36,7 @@ class UIManager(val context: Context, val pager: ViewPager2) {
 
     /** 页面位置 → UI 工厂 */
     private val factories: List<() -> FCLCommonUI> = listOf(
-        { MainUI(context, R.layout.ui_main) },
+        { MainUI(context, if (AstraLayout.isJojo(context)) R.layout.ui_main_jojo else R.layout.ui_main) },
         { ManageUI(context, R.layout.ui_manage) },
         { DownloadUI(context, R.layout.ui_download) },
         { ControllerUI(context, R.layout.ui_controller) },

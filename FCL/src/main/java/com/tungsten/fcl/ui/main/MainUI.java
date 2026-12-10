@@ -91,6 +91,14 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
             }
         });
 
+        View jojoLibrary = getContentView().findViewById(R.id.astra_jojo_library);
+        if (jojoLibrary != null) {
+            jojoLibrary.setOnClickListener(v -> {
+                UIManager manager = UIManager.getInstance();
+                manager.switchUI(manager.getVersionUI());
+            });
+        }
+
         skinViewer = findViewById(R.id.skin_viewer);
         renderer = new SkinRenderer(getContext());
         skinViewer.setRenderer(renderer, 5f);

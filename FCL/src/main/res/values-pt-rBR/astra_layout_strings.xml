@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_layout_label">Layout do launcher</string>
+    <string name="astra_layout_normal">Normal</string>
+    <string name="astra_layout_jojo">JoJo</string>
+    <string name="astra_layout_desc">Escolha o visual. Todas as versões do Minecraft continuam disponíveis.</string>
+    <string name="astra_jojo_headline">ASTRA • JOJO</string>
+    <string name="astra_jojo_subtitle">Sua próxima aventura começa aqui.</string>
+    <string name="astra_jojo_library">Abrir biblioteca</string>
+</resources>
