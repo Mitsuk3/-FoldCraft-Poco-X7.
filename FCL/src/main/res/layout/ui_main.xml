@@ -5,6 +5,25 @@
     android:layout_height="match_parent"
     android:padding="10dp">
 
+    <LinearLayout
+        android:id="@+id/astra_home_banner"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/astra_hero"
+        android:orientation="vertical"
+        android:padding="12dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/skin_viewer"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/poco_shortcuts"
+        app:layout_constraintVertical_bias="0.14">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textColor="@color/astra_text" android:textSize="20sp" android:textStyle="bold" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:text="@string/astra_home_subtitle"
+            android:textColor="@color/astra_muted" android:textSize="12sp" />
+    </LinearLayout>
+
     <androidx.appcompat.widget.LinearLayoutCompat
         android:id="@+id/announcement_container"
         android:layout_width="0dp"

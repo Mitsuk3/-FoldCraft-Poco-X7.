@@ -176,7 +176,8 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
                         this.announcement = announcement;
                         if (!announcement.shouldDisplay(getContext()))
                             return;
-                        announcementContainer.setVisibility(View.VISIBLE);
+                        findViewById(R.id.astra_home_banner).setVisibility(View.GONE);
+                         announcementContainer.setVisibility(View.VISIBLE);
                         title.setText(getContext().getString(R.string.announcement, announcement.getDisplayTitle(getContext())));
                         announcementView.setText(announcement.getDisplayContent(getContext()));
                         date.setText(getContext().getString(R.string.update_date, announcement.getDate()));
@@ -188,6 +189,7 @@ public class MainUI extends FCLCommonUI implements View.OnClickListener {
 
     private void hideAnnouncement() {
         announcementContainer.setVisibility(View.GONE);
+        findViewById(R.id.astra_home_banner).setVisibility(View.VISIBLE);
         if (announcement != null) {
             announcement.hide(getContext());
         }

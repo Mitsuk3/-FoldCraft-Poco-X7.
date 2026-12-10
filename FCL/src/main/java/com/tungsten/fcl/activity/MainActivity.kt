@@ -207,7 +207,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             uiLayout.post {
                 ThemeEngine.getInstance().registerEvent(leftMenu) {
                     leftMenu.background = GradientDrawable().apply {
-                        setColor(ThemeEngine.getInstance().getTheme().getColor())
+                        setColor(ThemeEngine.getInstance().getTheme().getSurfaceColor())
                         shape = GradientDrawable.RECTANGLE
                         ConvertUtils.dip2px(this@MainActivity, 8f).toFloat().apply {
                             cornerRadii = floatArrayOf(0f, 0f, this, this, this, this, 0f, 0f)
@@ -337,6 +337,13 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
                         menu.setSelected(true)
                     }
                 }
+                astraNavHome.setOnClickListener { home.performClick() }
+                astraNavLibrary.setOnClickListener { versionCard.performClick() }
+                astraNavManage.setOnClickListener { manage.performClick() }
+                astraNavDownloads.setOnClickListener { download.performClick() }
+                astraNavControls.setOnClickListener { controller.performClick() }
+                astraNavMultiplayer.setOnClickListener { multiplayer.performClick() }
+                astraNavSettings.setOnClickListener { setting.performClick() }
                 home.setOnSelectListener(this@MainActivity)
                 manage.setOnSelectListener(this@MainActivity)
                 download.setOnSelectListener(this@MainActivity)
@@ -1169,12 +1176,12 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     private fun createBackground(): GradientDrawable {
         return GradientDrawable().apply {
-            setColor(Color.TRANSPARENT)
+            setColor(ThemeEngine.getInstance().getTheme().getColor())
             shape = GradientDrawable.RECTANGLE
             cornerRadius = ConvertUtils.dip2px(this@MainActivity, 8f).toFloat()
             setStroke(
                 ConvertUtils.dip2px(this@MainActivity, 1f),
-                ThemeEngine.getInstance().getTheme().getColor2()
+                ThemeEngine.getInstance().getTheme().getOpaqueLtColor()
             )
         }
     }
