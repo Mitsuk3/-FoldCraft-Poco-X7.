@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="splash_permission_msg">Sem permissão de armazenamento, por favor conceda a permissão ao Fold Craft Launcher.</string>
+    <string name="splash_permission_msg">Sem permissão de armazenamento, por favor conceda a permissão ao Astra Launcher.</string>
     <string name="splash_permission_grant">Grant</string>
     <string name="splash_permission_title">Permission to store needed</string>
     <string name="splash_permission_close">Close the app</string>
     <string name="splash_permission_settings">Settings</string>
     <string name="splash_permission_settings_msg">You have chosen Never Allow. Please manually grant storage permissions in settings.</string>
-    <string name="splash_title">Bem-vindo ao Fold Craft Launcher</string>
+    <string name="splash_title">Bem-vindo ao Astra Launcher</string>
     <string name="splash_eula_error">Não foi possível acessar o EULA, por favor verifique a sua conexão.</string>
     <string name="splash_eula_next">Concordar e continuar</string>
     <string name="splash_runtime_title">Instalar ou atualizar a runtime do aplicativo</string>
@@ -1521,7 +1521,7 @@
     <string name="file_browser_no_selection">Nenhum arquivo selecionado.</string>
     <string name="file_browser_operation_failed">Falha na operação.</string>
     <string name="crash_reporter_title">Relatório de falha</string>
-    <string name="crash_reporter_hint">O Fold Craft Launcher encontrou um erro não resolvido. Procure ajuda dos desenvolvedores ou da comunidade.</string>
+    <string name="crash_reporter_hint">O Astra Launcher encontrou um erro não resolvido. Procure ajuda dos desenvolvedores ou da comunidade.</string>
     <string name="crash_reporter_restart">Reiniciar</string>
     <string name="crash_reporter_close">Sair</string>
     <string name="crash_reporter_copy">Copiar</string>
