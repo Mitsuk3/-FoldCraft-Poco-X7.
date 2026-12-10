@@ -76,10 +76,10 @@ public class FCLButton extends AppCompatButton {
         drawableNormal = new GradientDrawable();
         drawablePress = new GradientDrawable();
         drawableNormal.setShape(shape);
-        drawableNormal.setCornerRadius(ConvertUtils.dip2px(getContext(), 8));
+        drawableNormal.setCornerRadius(ConvertUtils.dip2px(getContext(), 12));
         drawableNormal.setColor(Color.TRANSPARENT);
         drawablePress.setShape(shape);
-        drawablePress.setCornerRadius(ConvertUtils.dip2px(getContext(), 8));
+        drawablePress.setCornerRadius(ConvertUtils.dip2px(getContext(), 12));
         drawablePress.setColor(ThemeEngine.getInstance().getTheme().getLtColor());
         setStateListAnimator(AnimatorInflater.loadStateListAnimator(getContext(), R.xml.anim_scale));
     }
@@ -126,7 +126,7 @@ public class FCLButton extends AppCompatButton {
             if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                 isDown = false;
                 setBackgroundDrawable(drawableNormal);
-                applyTextColor(ThemeEngine.getInstance().getTheme().getLtColor());
+                applyTextColor(ThemeEngine.getInstance().getTheme().getOpaqueLtColor());
             }
         }
         return super.onTouchEvent(event);

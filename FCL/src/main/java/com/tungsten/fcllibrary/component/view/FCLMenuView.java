@@ -4,6 +4,8 @@ import android.animation.AnimatorInflater;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.Color;
 import android.util.AttributeSet;
 
 import androidx.annotation.NonNull;
@@ -33,14 +35,17 @@ public class FCLMenuView extends AppCompatImageButton {
                     ThemeEngine.getInstance().getTheme().getLtColor()
             };
             setImageTintList(new ColorStateList(state, isSelected ? colorSelected() : colorNormal));
-            RippleDrawable drawable = new RippleDrawable(new ColorStateList(state, colorRipple), null, null);
+            GradientDrawable surface = new GradientDrawable();
+            surface.setCornerRadius(ConvertUtils.dip2px(getContext(), 10));
+            surface.setColor(isSelected ? ThemeEngine.getInstance().getTheme().getColor() : Color.TRANSPARENT);
+            RippleDrawable drawable = new RippleDrawable(new ColorStateList(state, colorRipple), surface, null);
             drawable.setRadius(ConvertUtils.dip2px(getContext(), 20));
             setBackgroundDrawable(drawable);
     }
 
     /** 选中态色：dkColor 不透明形态，主题色透明度不影响菜单选中的可见性 */
     private int[] colorSelected() {
-        return new int[]{ThemeEngine.getInstance().getTheme().getOpaqueDkColor()};
+        return new int[]{ThemeEngine.getInstance().getTheme().getAutoTint()};
     }
 
     private void init() {
@@ -71,6 +76,7 @@ public class FCLMenuView extends AppCompatImageButton {
                 ThemeEngine.getInstance().getTheme().getAutoTint()
         };
         setImageTintList(new ColorStateList(state, isSelected ? colorSelected() : colorNormal));
+        refreshTheme();
         if (!oldSelect && selected && onSelectListener != null) {
             onSelectListener.onSelect(this);
         }

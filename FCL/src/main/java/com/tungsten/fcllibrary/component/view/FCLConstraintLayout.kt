@@ -24,7 +24,7 @@ class FCLConstraintLayout @JvmOverloads constructor(
                 setBackgroundTintList(
                     ColorStateList(
                         arrayOf<IntArray?>(intArrayOf()),
-                        intArrayOf(ThemeEngine.getInstance().getTheme().ltColor)
+                        intArrayOf(ThemeEngine.getInstance().getTheme().surfaceColor)
                     )
                 )
             }

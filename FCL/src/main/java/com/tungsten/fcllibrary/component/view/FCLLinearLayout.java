@@ -23,7 +23,7 @@ public class FCLLinearLayout extends LinearLayoutCompat {
     /** 主题刷新回调（registerEvent 注册，主题变化时全量执行） */
     private void refreshTheme() {
             if (autoTint) {
-                setBackgroundTintList(new ColorStateList(new int[][] { { } }, new int[] { ThemeEngine.getInstance().getTheme().getLtColor() }));
+                setBackgroundTintList(new ColorStateList(new int[][] { { } }, new int[] { ThemeEngine.getInstance().getTheme().getSurfaceColor() }));
             }
     }
 

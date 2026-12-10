@@ -52,7 +52,7 @@ public class FCLTabLayout extends TabLayout {
             };
             // 文字 Tab 默认选中为主题深色、未选中灰；autoTextTint 开启后与图标 Tab 同色系
             int[] color = autoTextTint ? iconColor : new int[]{
-                    ThemeEngine.getInstance().getTheme().getOpaqueDkColor(),
+                    ThemeEngine.getInstance().getTheme().getOpaqueLtColor(),
                     followTheme ? ThemeEngine.getInstance().getTheme().getAutoTint() : Color.GRAY
             };
             int[][] bgState = {
@@ -61,9 +61,9 @@ public class FCLTabLayout extends TabLayout {
                     }
             };
             int[] bgColor = {
-                    ThemeEngine.getInstance().getTheme().getLtColor()
+                    ThemeEngine.getInstance().getTheme().getSurfaceColor()
             };
-            setSelectedTabIndicatorColor(ThemeEngine.getInstance().getTheme().getOpaqueDkColor());
+            setSelectedTabIndicatorColor(ThemeEngine.getInstance().getTheme().getOpaqueLtColor());
             setTabTextColors(new ColorStateList(state, color));
             setTabIconTint(new ColorStateList(state, iconColor));
             if (followTheme) {
@@ -114,7 +114,7 @@ public class FCLTabLayout extends TabLayout {
         arrowPaint.setStrokeWidth(dp(ARROW_STROKE_DP));
         arrowPaint.setStrokeCap(Paint.Cap.ROUND);
         arrowPaint.setStrokeJoin(Paint.Join.ROUND);
-        arrowPaint.setColor(ThemeEngine.getInstance().getTheme().getOpaqueDkColor());
+        arrowPaint.setColor(ThemeEngine.getInstance().getTheme().getOpaqueLtColor());
         if (canScrollLeft) {
             drawChevron(canvas, margin, cy, size, false);
         }
