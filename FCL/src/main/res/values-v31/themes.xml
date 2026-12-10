@@ -5,15 +5,22 @@
         <!-- Primary brand color. -->
         <item name="colorPrimary">@color/default_theme_color</item>
         <item name="colorPrimaryVariant">@color/default_theme_color</item>
-        <item name="colorOnPrimary">@color/default_theme_color</item>
+        <item name="colorOnPrimary">@color/astra_text</item>
         <!-- Secondary brand color. -->
         <item name="colorSecondary">@color/default_theme_color</item>
         <item name="colorSecondaryVariant">@color/default_theme_color</item>
-        <item name="colorOnSecondary">@color/default_theme_color</item>
+        <item name="colorOnSecondary">@color/astra_text</item>
         <!-- Status bar color. -->
         <item name="android:statusBarColor">@color/default_theme_color</item>
         <!-- Customize your theme here. -->
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/astra_background</item>
+        <item name="android:colorBackground">@color/astra_background</item>
+        <item name="colorSurface">@color/astra_panel</item>
+        <item name="colorOnSurface">@color/astra_text</item>
+        <item name="android:textColorPrimary">@color/astra_text</item>
+        <item name="android:textColorSecondary">@color/astra_muted</item>
+        <item name="android:navigationBarColor">@color/astra_background</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>

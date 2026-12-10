@@ -42,6 +42,13 @@ data class ThemeData(
     val backgroundLt: BitmapDrawable,
     val backgroundDk: BitmapDrawable
 ) {
+    /** Astra default palette separates surfaces from accent colors. */
+    val astraPalette: Boolean
+        get() = color == 0xFF7434BD.toInt() && colorDark == 0xFF7434BD.toInt()
+
+    val surfaceColor: Int
+        get() = if (astraPalette) Color.argb(colorAlpha, 25, 28, 43) else ltColor
+
     /** 主色的亮色变体（HSV 提亮，浅色背景/按压态用，随当前模式主色动态变化） */
     val ltColor: Int
         get() = deriveColor(getColor(), brighten = true)
@@ -110,7 +117,13 @@ data class ThemeData(
             val migrated = pref == ThemePreference() &&
                     context.getSharedPreferences("theme", Context.MODE_PRIVATE)
                         .contains("theme_color")
-            val effective = if (migrated) migrateFromSharedPreferences(context) else pref
+            val previous = if (migrated) migrateFromSharedPreferences(context) else pref
+            val effective = if (previous.color == 0xFF7797CF.toInt() &&
+                previous.colorDark == 0xFF4E77C1.toInt() &&
+                previous.color2 == 0xFF000000.toInt() && previous.color2Dark == 0xFFFFFFFF.toInt()) {
+                previous.copy(color = 0xFF7434BD.toInt(), colorDark = 0xFF7434BD.toInt(),
+                    color2 = 0xFFF5F3FB.toInt(), color2Dark = 0xFFF5F3FB.toInt())
+            } else previous
             val lt = ImageUtil.load(context.filesDir.absolutePath + "/background/lt.png")
                 .orElse(ConvertUtils.getBitmapFromRes(context, R.drawable.background_light))
             val dk = ImageUtil.load(context.filesDir.absolutePath + "/background/dk.png")

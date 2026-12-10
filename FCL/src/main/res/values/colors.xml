@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="default_theme_color">#7797CF</color>
-    <color name="default_theme_color_dark">#4E77C1</color>
+    <color name="default_theme_color">#7434BD</color>
+    <color name="default_theme_color_dark">#7434BD</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="ui_bg_color">#40F4F4F4</color>
-    <color name="right_menu_color">#80F4F4F4</color>
+    <color name="ui_bg_color">#F211131F</color>
+    <color name="right_menu_color">#F211131F</color>
     <color name="icon_background_color">#FFFFFF</color>
-    <color name="primary_text">#0E0E0E</color>
+    <color name="primary_text">#F5F3FB</color>
     <!-- 原 FCLLibrary 模块颜色（模块已并入 FCL） -->
-    <color name="dialog_background">#F4F4F4</color>
+    <color name="dialog_background">#11131F</color>
+    <color name="astra_background">#090A12</color>
+    <color name="astra_panel">#11131F</color>
+    <color name="astra_card">#191C2B</color>
+    <color name="astra_border">#292C3E</color>
+    <color name="astra_accent">#7434BD</color>
+    <color name="astra_text">#F5F3FB</color>
+    <color name="astra_muted">#A4A3B6</color>
 </resources>
