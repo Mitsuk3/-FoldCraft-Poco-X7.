@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/astra_background"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -8,11 +9,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:id="@+id/tab_layout"
-        android:background="@drawable/bg_tab_top_rounded"
+        android:background="@drawable/astra_panel"
         android:layout_marginStart="10dp"
         android:layout_marginEnd="10dp"
         android:layout_marginTop="10dp"
         app:tabUnboundedRipple="false"
+        app:tabIndicatorFullWidth="false"
         app:tabGravity="fill"
         app:tabInlineLabel="true"
         app:tabMode="auto"
