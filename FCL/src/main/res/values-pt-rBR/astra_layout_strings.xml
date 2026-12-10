@@ -7,4 +7,8 @@
     <string name="astra_jojo_headline">ASTRA • JOJO</string>
     <string name="astra_jojo_subtitle">Sua próxima aventura começa aqui.</string>
     <string name="astra_jojo_library">Abrir biblioteca</string>
+    <string name="astra_layout_start_title">Escolha o layout do launcher</string>
+    <string name="astra_layout_start_normal">Normal — interface antiga</string>
+    <string name="astra_layout_start_jojo">JoJo — nova interface roxa e dourada</string>
+    <string name="astra_layout_start_continue">Continuar</string>
 </resources>

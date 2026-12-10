@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ import com.tungsten.fcl.fragment.EulaFragment
 import com.tungsten.fcl.fragment.RuntimeFragment
 import com.tungsten.fcl.setting.ConfigHolder
 import com.tungsten.fcl.setting.Controllers
+import com.tungsten.fcl.ui.AstraLayout
 import com.tungsten.fcl.util.LegalAgreement
 import com.tungsten.fcl.util.RuntimeUtils
 import com.tungsten.fclauncher.utils.FCLPath
@@ -59,6 +61,8 @@ class SplashActivity : FCLActivity() {
     var jna: Boolean = false
     lateinit var binding: ActivitySplashBinding
     private lateinit var sharedPreferences: SharedPreferences
+    private var enteringLauncher = false
+    private var layoutDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,6 +151,8 @@ class SplashActivity : FCLActivity() {
     }
 
     fun enterLauncher() {
+        if (enteringLauncher || isFinishing || isDestroyed) return
+        enteringLauncher = true
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 RendererManager.init(this@SplashActivity)
@@ -165,12 +171,38 @@ class SplashActivity : FCLActivity() {
                     }
                 }
             }
-            startActivity(
-                handleModpack(Intent(this@SplashActivity, MainActivity::class.java)),
-                ActivityOptionsCompat.makeCustomAnimation(this@SplashActivity, 0, 0).toBundle()
-            )
-            finish()
+            if (!isFinishing && !isDestroyed) showLayoutChooser()
         }
+    }
+
+    // Choose before inflating MainActivity so all pages start in the selected layout.
+    private fun showLayoutChooser() {
+        if (layoutDialog?.isShowing == true || isFinishing || isDestroyed) return
+        var selected = if (AstraLayout.isJojo(this)) 1 else 0
+        val choices = arrayOf(
+            getString(R.string.astra_layout_start_normal),
+            getString(R.string.astra_layout_start_jojo)
+        )
+        layoutDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.astra_layout_start_title)
+            .setSingleChoiceItems(choices, selected) { _, which -> selected = which }
+            .setCancelable(false)
+            .setPositiveButton(R.string.astra_layout_start_continue) { _, _ ->
+                AstraLayout.setJojo(this, selected == 1)
+                startActivity(
+                    handleModpack(Intent(this@SplashActivity, MainActivity::class.java)),
+                    ActivityOptionsCompat.makeCustomAnimation(this@SplashActivity, 0, 0).toBundle()
+                )
+                finish()
+            }
+            .create()
+        layoutDialog?.show()
+    }
+
+    override fun onDestroy() {
+        layoutDialog?.dismiss()
+        layoutDialog = null
+        super.onDestroy()
     }
 
     private fun handleModpack(newIntent: Intent): Intent {
