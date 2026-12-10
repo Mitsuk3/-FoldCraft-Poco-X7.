@@ -4,12 +4,12 @@
     <item>
         <shape>
             <corners
-                android:topLeftRadius="8.0dip"
-                android:topRightRadius="8.0dip"
-                android:bottomLeftRadius="8.0dip"
-                android:bottomRightRadius="8.0dip"/>
+                android:topLeftRadius="12dp"
+                android:topRightRadius="12dp"
+                android:bottomLeftRadius="12dp"
+                android:bottomRightRadius="12dp"/>
             <solid
-                android:color="@android:color/white" />
+                android:color="@color/astra_card" />
         </shape>
     </item>
 </ripple>
