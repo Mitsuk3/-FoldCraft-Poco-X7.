@@ -214,6 +214,7 @@ class SplashActivity : FCLActivity() {
             .setCancelable(false)
             .setPositiveButton(R.string.astra_layout_start_continue) { _, _ ->
                 AstraLayout.setJojo(this, selected == 1)
+                AstraLayout.enforceOrientation(this)
                 startActivity(
                     handleModpack(Intent(this@SplashActivity, MainActivity::class.java).putExtra("astra_start_jojo", selected == 1)),
                     ActivityOptionsCompat.makeCustomAnimation(this@SplashActivity, 0, 0).toBundle()

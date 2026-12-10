@@ -35,7 +35,8 @@ object UiScale {
     fun wrap(context: Context): Context {
         val scale = getScale(context)
         if (scale == 100) return context
-        val config = Configuration(context.resources.configuration)
+        // Override density only; copying the full Configuration freezes orientation and screen bounds.
+        val config = Configuration()
         config.densityDpi =
             (context.resources.displayMetrics.densityDpi * scale / 100f + 0.5f).toInt()
         return context.createConfigurationContext(config)

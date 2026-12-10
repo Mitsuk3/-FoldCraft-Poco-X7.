@@ -157,10 +157,18 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             com.tungsten.fcl.ui.AstraLayout.setJojo(this, intent.getBooleanExtra("astra_start_jojo", false))
             intent.removeExtra("astra_start_jojo")
         }
+        com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
         binding = if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) {
             ActivityMainBinding.bind(layoutInflater.inflate(R.layout.activity_main_jojo, null))
         } else ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) {
+            binding.root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+                if (com.tungsten.fcl.ui.AstraLayout.needsLandscape(this, right - left, bottom - top)) {
+                    com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
+                }
+            }
+        }
         // 协议版本更新后，进程被回收再由系统直接恢复主界面时不会经过启动页：回到启动页重新确认
         if (!LegalAgreement.isAccepted(this)) {
             startActivity(Intent(this, SplashActivity::class.java))
@@ -610,6 +618,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onResume() {
         super.onResume()
+        com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
         _uiManager?.onResume()
         if (_uiManager != null) {
             UpdateChecker.getInstance().checkAuto(this).start()
@@ -621,8 +630,14 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
         // 亮暗切换时 FCLActivity.onConfigurationChanged 会调 refreshTheme，
         // 背景由 themeRefreshListener 统一刷新；强制亮/暗模式（AppCompat 不触发
         // onConfigurationChanged）由 LauncherSettingPage 切换时显式 refreshTheme
