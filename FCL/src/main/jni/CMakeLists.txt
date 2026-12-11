@@ -333,3 +333,36 @@ add_library(
         SHARED
         flite/flite_cmu_us_kal16.c
 )
+
+# Astra Host Voice: independent native libraries to avoid CELT symbol collisions.
+include(FetchContent)
+FetchContent_Declare(astra_rnnoise_src
+    GIT_REPOSITORY https://github.com/xiph/rnnoise.git
+    GIT_TAG v0.1
+    GIT_SHALLOW TRUE)
+FetchContent_GetProperties(astra_rnnoise_src)
+if(NOT astra_rnnoise_src_POPULATED)
+    FetchContent_Populate(astra_rnnoise_src)
+endif()
+set(RNN ${astra_rnnoise_src_SOURCE_DIR})
+add_library(astra_rnnoise SHARED astra_voice/noise.c
+    ${RNN}/src/denoise.c ${RNN}/src/rnn.c ${RNN}/src/rnn_data.c
+    ${RNN}/src/pitch.c ${RNN}/src/kiss_fft.c ${RNN}/src/celt_lpc.c)
+target_include_directories(astra_rnnoise PRIVATE ${RNN}/include ${RNN}/src)
+set_target_properties(astra_rnnoise PROPERTIES C_VISIBILITY_PRESET hidden)
+target_link_libraries(astra_rnnoise PRIVATE m)
+
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+FetchContent_Declare(astra_opus_src
+    GIT_REPOSITORY https://github.com/xiph/opus.git
+    GIT_TAG v1.5.2
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(astra_opus_src)
+add_library(astra_opus SHARED astra_voice/opus_bridge.c)
+target_link_libraries(astra_opus PRIVATE opus m)
+target_link_options(astra_opus PRIVATE "-Wl,--exclude-libs,ALL")
