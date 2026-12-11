@@ -37,7 +37,7 @@ public final class PocoReleaseFeed {
                 int code = Integer.parseInt(name.split("-")[3]);
                 if (code <= 0) continue;
                 ArrayList<RemoteVersion.Description> notes = new ArrayList<>();
-                notes.add(new RemoteVersion.Description("pt", r.optString("body", "Nova versão do Fold Craft Poco X7.")));
+                notes.add(new RemoteVersion.Description("pt", r.optString("body", "Nova versão do Astra Launcher.")));
                 String digest = asset.optString("digest");
                 if (!digest.matches("sha256:[0-9a-fA-F]{64}")) continue;
                 RemoteVersion update = new RemoteVersion("release", code, tag.substring(6), r.optString("published_at"), notes, url, REPO + "/releases/tag/" + tag);
