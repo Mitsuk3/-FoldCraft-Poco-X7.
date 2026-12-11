@@ -41,7 +41,7 @@ internal class HostVoiceCapture(
      * if queued. Never block the capture thread or retain the supplied array. */
     interface RoomAudioSink {
         fun isAuthorized(): Boolean
-        fun offerPcm16(frame: ShortArray, samples: Int, sampleRate: Int, speaking: Boolean)
+        fun offerOpus(packet: ByteArray, size: Int, speaking: Boolean)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -203,10 +203,15 @@ internal class HostVoiceCapture(
         var noise: NoiseSuppressor? = null
         var echo: AcousticEchoCanceler? = null
         var error: String? = null
+        var neural: NeuralNoise? = null
+        var codec: OpusVoice? = null
         try {
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
-            val rate = 16000
-            val frame = ShortArray(rate / 50) // 20 ms, 640 bytes
+            val rate = 48000
+            val frame = ShortArray(rate / 50) // 20 ms, 1920 bytes
+            val packet = ByteArray(1275)
+            if (mode != 0) neural = NeuralNoise.open()
+            if (!test) codec = OpusVoice.open(true) ?: throw IllegalStateException("Opus indisponível")
             val minBytes = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (minBytes <= 0) throw IllegalStateException("Formato de captura indisponível")
             val r = AudioRecord(
@@ -219,7 +224,7 @@ internal class HostVoiceCapture(
             if (r.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("Microfone indisponível")
             if (!active.get()) return
             if (mode != 0) {
-                noise = runCatching { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(r.audioSessionId) else null }.getOrNull()
+                noise = runCatching { if (neural == null && NoiseSuppressor.isAvailable()) NoiseSuppressor.create(r.audioSessionId) else null }.getOrNull()
                 echo = runCatching { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(r.audioSessionId) else null }.getOrNull()
                 runCatching { noise?.setEnabled(true) }
                 runCatching { echo?.setEnabled(true) }
@@ -243,9 +248,12 @@ internal class HostVoiceCapture(
                     offset += n
                 }
                 if (offset != frame.size || !active.get()) break
-                val speech = gate.process(frame)
+                val probability = neural?.process(frame)
+                val speech = gate.process(frame, probability)
                 if (active.get() && target != null && target.isAuthorized()) {
-                    target.offerPcm16(frame, frame.size, rate, speech)
+                    val size = codec?.encode(frame, packet) ?: -1
+                    if (size <= 0) throw IllegalStateException("Falha Opus: " + size)
+                    if (active.get() && target.isAuthorized()) target.offerOpus(packet, size, speech)
                 }
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastMeter >= 160) {
@@ -254,7 +262,7 @@ internal class HostVoiceCapture(
                         if (generation == meterEpoch && active.get()) {
                             val label = if (speech) "VOZ" else "SILÊNCIO"
                             button.text = label
-                            diagnosticView?.text = label + "\nNS: " + (if (hardwareNoise) "ativo" else "indisponível") +
+                            diagnosticView?.text = label + "\nFiltro: " + (if (neural != null) "RNNoise" else if (hardwareNoise) "Android NS" else if (mode == 0) "desligado" else "DSP") +
                                 " | AEC: " + (if (hardwareEcho) "ativo" else "indisponível")
                         }
                     }
@@ -268,6 +276,8 @@ internal class HostVoiceCapture(
             runCatching { noise?.release() }
             runCatching { echo?.release() }
             runCatching { local?.release() }
+            runCatching { neural?.close() }
+            runCatching { codec?.close() }
             recorder = null
             worker = null
             main.post {
@@ -307,12 +317,12 @@ internal class LocalSpeechGate(private val mode: Int) {
     private var hangover = 0
     private var gain = 1.0
 
-    fun process(frame: ShortArray): Boolean {
+    fun process(frame: ShortArray, probability: Float? = null): Boolean {
         if (frame.isEmpty()) return false
         var sum = 0.0
         for (i in frame.indices) {
             val input = frame[i].toDouble()
-            val output = if (mode == 0) input else input - previousInput + 0.969 * previousOutput
+            val output = if (mode == 0) input else input - previousInput + 0.9896 * previousOutput
             previousInput = input
             previousOutput = output
             if (mode != 0) frame[i] = output.coerceIn(-32768.0, 32767.0).toInt().toShort()
@@ -321,7 +331,7 @@ internal class LocalSpeechGate(private val mode: Int) {
         }
         val rms = sqrt(sum / frame.size)
         val threshold = max(if (mode == 2) 260.0 else 140.0, noiseFloor * (if (mode == 2) 3.2 else 2.2))
-        val detected = rms > threshold
+        val detected = if (probability != null && probability in 0f..1f && mode != 0) probability >= (if (mode == 2) 0.65f else 0.42f) else rms > threshold
         if (!detected) {
             noiseFloor = (noiseFloor * 0.97 + rms * 0.03).coerceIn(35.0, 2000.0)
         }
