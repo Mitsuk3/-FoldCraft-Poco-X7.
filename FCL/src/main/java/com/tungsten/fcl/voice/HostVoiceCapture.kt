@@ -57,7 +57,6 @@ internal class HostVoiceCapture(
     @Volatile private var sink: RoomAudioSink? = null
     private var foreground = true
     private var closed = false
-    private var diagnostic = false
     private var epoch = 0
     @Volatile private var meterEpoch = 0
     private val stopLimit = Runnable { stop() }
@@ -186,7 +185,6 @@ internal class HostVoiceCapture(
         cancelStt()
         val mode = prefs.getInt("filter", 1).coerceIn(0, 2)
         val target = if (test) null else sink
-        diagnostic = test
         val generation = ++epoch
         meterEpoch = generation
         active.set(true)
@@ -294,7 +292,7 @@ internal class HostVoiceCapture(
 
     fun pause() { foreground = false; stop() }
     fun resume() { if (!closed) foreground = true }
-    fun focusLost() { if (!diagnostic) stop() }
+    fun focusLost() { stop() }
     fun close() { closed = true; stop(); sink = null; diagnosticView = null }
 }
 
@@ -322,7 +320,7 @@ internal class LocalSpeechGate(private val mode: Int) {
             sum += value * value
         }
         val rms = sqrt(sum / frame.size)
-        val threshold = max(if (mode == 2) 260.0 else 140.0, noiseFloor * if (mode == 2) 3.2 else 2.2)
+        val threshold = max(if (mode == 2) 260.0 else 140.0, noiseFloor * (if (mode == 2) 3.2 else 2.2))
         val detected = rms > threshold
         if (!detected) {
             noiseFloor = (noiseFloor * 0.97 + rms * 0.03).coerceIn(35.0, 2000.0)
