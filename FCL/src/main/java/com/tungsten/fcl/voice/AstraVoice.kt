@@ -101,6 +101,11 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
         }
     }
 
+    /** Room backend must authenticate membership before invoking these hooks. */
+    internal fun attachHostAudio(sink: HostVoiceCapture.RoomAudioSink?) = hostVoice.attachAuthorizedSink(sink)
+    internal fun updateHostAudioMembers(members: Map<String, String>) = hostVoice.setRoomMembers(members)
+    internal fun receiveHostAudio(sender: String, packet: ByteArray, size: Int) = hostVoice.receiveOpus(sender, packet, size)
+
     fun port(): String = server?.localPort?.toString() ?: ""
     fun capability(): String = if (server == null) "" else token
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density + 0.5f).toInt()
