@@ -19,7 +19,7 @@ function player(b,owner){
 const publicPlayer=p=>({id:p.id,nick:p.nick,skin:p.skin,slim:p.slim,owner:p.owner,approved:p.approved,ready:p.ready,online:Date.now()-p.last<90000});
 const PACK_CHUNK=524288,PACK_MAX=96*1048576,PACK_POOL=256*1048576,PACK_TTL=21600000;
 export class LobbyDirectory {
- constructor(ctx){this.ctx=ctx;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER, data TEXT)");this.sql.exec("CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, expires INTEGER, count INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS packs(code TEXT PRIMARY KEY, owner TEXT, generation TEXT, expires INTEGER, bytes INTEGER, meta TEXT, complete INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS pack_chunks(code TEXT, generation TEXT, idx INTEGER, data TEXT, PRIMARY KEY(code,generation,idx))");}
+ constructor(ctx){this.ctx=ctx;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER, data TEXT)");this.sql.exec("CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, expires INTEGER, count INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS packs(code TEXT PRIMARY KEY, owner TEXT, generation TEXT, expires INTEGER, bytes INTEGER, meta TEXT, complete INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS pack_chunks(code TEXT, generation TEXT, idx INTEGER, data TEXT, PRIMARY KEY(code,generation,idx))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_users(id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE, nick TEXT, seen INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_codes(invite TEXT PRIMARY KEY, owner TEXT, expires INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_links(a TEXT,b TEXT,PRIMARY KEY(a,b))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_invites(id TEXT PRIMARY KEY,sender TEXT,recipient TEXT,code TEXT,room_instance TEXT,expires INTEGER)");}
  async fetch(req){
   if(new URL(req.url).pathname==="/v1/lobby/voice")return this.openVoice(req);
   if(req.method!=="POST")return json({error:"method"},405);
@@ -34,6 +34,7 @@ export class LobbyDirectory {
    this.sql.exec("INSERT OR REPLACE INTO limits VALUES(?,?,?)",k,v?.expires||now+60000,(v?.count||0)+1);
   }
   try{
+   if(op.startsWith("friends-"))return await this.friends(op,b,req,now);
    if(op==="create"){
     if(!["p2p","cloud"].includes(b.mode)||typeof b.name!=="string"||b.name.length<1||b.name.length>48)return json({error:"room"},400);
     if(this.sql.exec("SELECT COUNT(*) AS n FROM rooms").one().n>=200)return json({error:"capacity"},503);
@@ -58,13 +59,13 @@ export class LobbyDirectory {
    r.players=r.players.filter(q=>q.owner||q.id===p.id||now-q.last<300000);
    if(op.startsWith("pack-")){if(!p.approved)return json({error:"pending"},403);this.save(r,now);return this.pack(op,b,r,p,now);}
    if(op==="migration-offer"){
-    if(!p.owner||r.mode!=="cloud"||r.phase!=="world")return json({error:"auth"},403);
+    if(!p.owner||!((r.mode==="cloud"&&r.phase==="world")||(r.mode==="p2p"&&r.phase==="lobby"&&!r.target)))return json({error:"auth"},403);
     const q=r.players.find(q=>q.id===b.id&&!q.owner&&q.approved&&now-q.last<90000);
     if(!q)return json({error:"candidate"},409);
     r.migration={from:p.id,to:q.id,expires:now+120000};
    }else if(op==="migration-accept"){
     const offer=r.migration;
-    if(r.mode!=="cloud"||!p.approved||!offer||offer.to!==p.id||offer.expires<now)return json({error:"offer"},403);
+    if(!((r.mode==="cloud"&&r.phase==="world")||(r.mode==="p2p"&&r.phase==="lobby"&&!r.target))||!p.approved||!offer||offer.to!==p.id||offer.expires<now)return json({error:"offer"},403);
     const old=r.players.find(q=>q.id===offer.from&&q.owner);
     if(!old)return json({error:"owner"},409);
     // Ownership of lobby only; keep dedicated server address and complete mod package.
@@ -88,12 +89,14 @@ export class LobbyDirectory {
    }else if(op==="publish"){
     if(!p.owner)return json({error:"auth"},403);
     if(typeof b.target!=="string"||b.target.length<1||b.target.length>1024||/[\x00-\x20\x7f]/.test(b.target))return json({error:"target"},400);
+    if(r.migration&&r.migration.expires>now)return json({error:"migration_pending"},409);
     r.target=b.target;r.phase="world";
    }else if(op==="ready"){
     if(!p.approved)return json({error:"pending"},403);p.ready=b.ready===true;
    }else if(op==="leave"){
     this.voiceClose(r.code,p.owner&&r.mode==="p2p"?null:p.id);
     if(p.owner&&r.mode==="cloud"){p.last=0;this.save(r,now);return json({ok:true});}
+    if(p.owner&&r.migration&&r.migration.expires>now)return json({error:"migration_pending"},409);
     if(p.owner){this.sql.exec("DELETE FROM pack_chunks WHERE code=?",r.code);this.sql.exec("DELETE FROM packs WHERE code=?",r.code);this.sql.exec("DELETE FROM rooms WHERE code=?",r.code);return json({ok:true});}
     r.players=r.players.filter(q=>q.id!==p.id);this.save(r,now);return json({ok:true});
    }else if(op!=="state")return json({error:"route"},404);
@@ -102,6 +105,66 @@ export class LobbyDirectory {
    return json({approved:true,owner:p.owner,selfId:p.id,ownerId:r.players.find(q=>q.owner).id,migration:r.migration&&r.migration.expires>now&&(r.migration.to===p.id||r.migration.from===p.id)?r.migration:null,code:r.code,name:r.name,mode:r.mode,phase:r.phase,target:r.target,
      packAvailable:!!this.sql.exec("SELECT code FROM packs WHERE code=? AND owner=? AND complete=1 AND expires>?",r.code,r.players.find(q=>q.owner).id,now).toArray().length,expiresAt:now+(r.mode==="cloud"?(r.phase==="world"?1209600000:259200000):(r.phase==="world"?86400000:43200000)),players:r.players.filter(q=>q.approved||p.owner).map(publicPlayer)});
   }catch{return json({error:"invalid"},400)}
+ }
+
+ async friends(op,b,req,now){
+  // No public directory, nickname search, location, or messaging. Relationships require a one-use invitation.
+  if(!validToken(b.secret))return json({error:"auth"},401);
+  const key=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b.secret))),v=>v.toString(16).padStart(2,"0")).join("");
+  const db=this.sql;
+  const rate="friends-"+req.headers.get("x-lobby-rate");
+  const counter=db.exec("SELECT count,expires FROM limits WHERE k=?",rate).toArray()[0];
+  if(counter&&counter.count>=120)return json({error:"rate"},429);
+  db.exec("INSERT OR REPLACE INTO limits VALUES(?,?,?)",rate,counter?.expires||now+60000,(counter?.count||0)+1);
+  db.exec("DELETE FROM friend_codes WHERE expires<?",now);
+  db.exec("DELETE FROM friend_invites WHERE expires<?",now);
+  let me=db.exec("SELECT id,nick FROM friend_users WHERE secret_hash=?",key).toArray()[0];
+  if(!me){
+   if(op!=="friends-state"||typeof b.nick!=="string"||!/^[A-Za-z0-9_]{1,16}$/.test(b.nick))return json({error:"profile"},403);
+   if(db.exec("SELECT COUNT(*) AS n FROM friend_users").one().n>=5000)return json({error:"capacity"},503);
+   me={id:token(),nick:b.nick};db.exec("INSERT INTO friend_users VALUES(?,?,?,?)",me.id,key,me.nick,now);
+  }
+  const linked=(id)=>validToken(id)&&!!db.exec("SELECT a FROM friend_links WHERE a=? AND b=?",me.id,id).toArray().length;
+  if(op==="friends-state"){
+   if(typeof b.nick==="string"&&/^[A-Za-z0-9_]{1,16}$/.test(b.nick)){me.nick=b.nick;db.exec("UPDATE friend_users SET nick=?,seen=? WHERE id=?",me.nick,now,me.id);}
+   else db.exec("UPDATE friend_users SET seen=? WHERE id=?",now,me.id);
+   const contacts=db.exec("SELECT u.id,u.nick,u.seen FROM friend_links l JOIN friend_users u ON l.b=u.id WHERE l.a=? ORDER BY u.nick LIMIT 50",me.id).toArray().map(x=>({id:x.id,nick:x.nick,online:now-x.seen<90000}));
+   const invitations=db.exec("SELECT i.id,i.sender,i.code,i.room_instance,u.nick FROM friend_invites i JOIN friend_users u ON i.sender=u.id WHERE i.recipient=? AND i.expires>? LIMIT 20",me.id,now).toArray().filter(i=>{const r=this.voiceRoom(i.code);return linked(i.sender)&&r&&(r.instance||r.players.find(p=>p.owner)?.id)===i.room_instance;}).map(i=>({id:i.id,nick:i.nick,code:i.code}));
+   return json({contacts,invitations});
+  }
+  if(op==="friends-code"){
+   db.exec("DELETE FROM friend_codes WHERE owner=?",me.id);
+   const invite=token();db.exec("INSERT INTO friend_codes VALUES(?,?,?)",invite,me.id,now+300000);return json({invite});
+  }
+  if(op==="friends-add"){
+   if(!validToken(b.invite))return json({error:"invite"},400);
+   const row=db.exec("SELECT owner FROM friend_codes WHERE invite=? AND expires>?",b.invite,now).toArray()[0];
+   if(!row||row.owner===me.id)return json({error:"invite"},404);
+   const count=(id)=>db.exec("SELECT COUNT(*) AS n FROM friend_links WHERE a=?",id).one().n;
+   if(count(me.id)>=50||count(row.owner)>=50)return json({error:"capacity"},409);
+   this.ctx.storage.transactionSync(()=>{db.exec("DELETE FROM friend_codes WHERE invite=?",b.invite);db.exec("INSERT OR IGNORE INTO friend_links VALUES(?,?)",me.id,row.owner);db.exec("INSERT OR IGNORE INTO friend_links VALUES(?,?)",row.owner,me.id);});
+   return json({ok:true});
+  }
+  if(op==="friends-remove"){
+   if(!linked(b.id))return json({error:"contact"},404);
+   this.ctx.storage.transactionSync(()=>{db.exec("DELETE FROM friend_links WHERE (a=? AND b=?) OR (a=? AND b=?)",me.id,b.id,b.id,me.id);db.exec("DELETE FROM friend_invites WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",me.id,b.id,b.id,me.id);});
+   return json({ok:true});
+  }
+  if(op==="friends-invite"){
+   if(!linked(b.id)||!validCode(b.code)||!validToken(b.member))return json({error:"auth"},403);
+   const room=this.voiceRoom(b.code);
+   if(!room||!room.players.some(p=>p.key===b.member&&p.owner&&p.approved))return json({error:"room"},403);
+   const target=db.exec("SELECT seen FROM friend_users WHERE id=?",b.id).toArray()[0];
+   if(!target||now-target.seen>=90000)return json({error:"offline"},409);
+   if(db.exec("SELECT COUNT(*) AS n FROM friend_invites WHERE recipient=?",b.id).one().n>=20)return json({error:"capacity"},409);
+   db.exec("DELETE FROM friend_invites WHERE sender=? AND recipient=?",me.id,b.id);
+   db.exec("INSERT INTO friend_invites VALUES(?,?,?,?,?,?)",token(),me.id,b.id,room.code,room.instance||room.players.find(p=>p.owner).id,now+120000);return json({ok:true});
+  }
+  if(op==="friends-dismiss"){
+   if(!validToken(b.id))return json({error:"invite"},400);
+   db.exec("DELETE FROM friend_invites WHERE id=? AND recipient=?",b.id,me.id);return json({ok:true});
+  }
+  return json({error:"route"},404);
  }
  openVoice(req){
   const u=new URL(req.url),code=u.searchParams.get("code"),member=(req.headers.get("Authorization")||"").replace(/^Bearer /,"");
@@ -192,7 +255,7 @@ export default {async fetch(req,env){
   return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(req);
  }
  if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:1,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
- if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
+ if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|friends-state|friends-code|friends-add|friends-remove|friends-invite|friends-dismiss|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
  const limit=u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?220000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
  const reader=req.body?.getReader();if(!reader)return json({error:"body"},400);
  let size=0,parts=[];while(true){let {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return json({error:"size"},413)}parts.push(value)}

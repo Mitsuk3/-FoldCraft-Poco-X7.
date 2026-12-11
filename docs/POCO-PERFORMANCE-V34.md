@@ -1,0 +1,3 @@
+# Astra V0.34 — Friends Online e Host Migration
+
+Friends Online: identidade local aleatória, credencial armazenada privadamente, hash no servidor, contatos recíprocos por convite de uso único, remoção bilateral, atividade recente por consulta voluntária e convites privados de sala pelo anfitrião. Sem busca pública, chat ou localização. Os convidados continuam sujeitos à aprovação. Host Migration: Cloud mantém servidor e transfere administração; P2P permite transferência apenas da sala de espera antes da publicação do mundo. Não transfere saves, inventários ou mundo ativo; migração automática após queda segue pendente. Worker requer implantação e testes reais. Não altera os demais módulos. APK/Checkstyle dependem do CI.

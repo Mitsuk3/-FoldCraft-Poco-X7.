@@ -88,6 +88,17 @@ public final class PocoLobby {
                 }else result.done(v);});
         },"PocoLobby-"+op).start();
     }
+    static void friendsRequest(Activity a, String op, JSONObject body, java.util.function.Consumer<JSONObject> done) {
+        async(a, op, body, result -> {
+            if (result != null) done.accept(result);
+        }, false);
+    }
+    public static void showFriendsOnline(Context c) {
+        if (c instanceof Activity a) {
+            Room room = saved(a);
+            AstraFriendsOnline.show(a, room == null ? "" : room.code, room == null ? "" : room.member);
+        }
+    }
     private static android.content.SharedPreferences prefs(Context c){
         return c.getSharedPreferences("poco_lobby_private",Context.MODE_PRIVATE);}
     private static void remember(Context c,Room r){
@@ -316,6 +327,7 @@ public final class PocoLobby {
             syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
             AstraLobbyPanel.add(root,button("Astra Host Voice",this::voiceOptions),a);
             AstraLobbyPanel.add(root, button("Astra Friends", () -> AstraFriends.show(a, () -> copyCode.performClick())), a);
+            AstraLobbyPanel.add(root, button("Friends Online", () -> AstraFriendsOnline.show(a, room.code, room.member)), a);
             ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
             copyCode=button("Copiar código",()->{
                 ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
@@ -416,16 +428,17 @@ public final class PocoLobby {
                 players.addView(button("Gerenciar servidor",()->PocoCloudHost.show(a)));
                 players.addView(button("Publicar IP do servidor",this::publishAddress));
             }
-            if ("cloud".equals(mode)) {
-                JSONObject migration = v.optJSONObject("migration");
+            boolean canTransfer = "cloud".equals(mode) || (!inGame && "p2p".equals(mode) && "lobby".equals(v.optString("phase")) && v.optString("target").isEmpty());
+            JSONObject migration = v.optJSONObject("migration");
+            if (canTransfer) {
                 if (migration != null && !room.owner && room.id.equals(migration.optString("to"))) {
                     players.addView(button("Aceitar administração da sala", () -> new AlertDialog.Builder(a)
                             .setTitle("Aceitar Host Migration?")
-                            .setMessage("Você administrará a sala, não a conta Cloud nem o servidor físico. O mundo permanece no servidor dedicado.")
+                            .setMessage("cloud".equals(mode) ? "Você administrará a sala; o mundo permanece no servidor dedicado." : "Você poderá abrir um mundo LAN nesta sala. Nenhum mundo ou progresso foi transferido.")
                             .setPositiveButton("Aceitar", (d,w) -> change("migration-accept", obj()))
                             .setNegativeButton("Cancelar", null).show()));
                 }
-                if (room.owner && "world".equals(v.optString("phase"))) {
+                if (room.owner && ("world".equals(v.optString("phase")) || "p2p".equals(mode))) {
                     if (migration != null) players.addView(button("Cancelar transferência", () -> change("migration-cancel", obj())));
                     else players.addView(button("Host Migration — transferir sala", () -> migrationOffer(v)));
                 }
@@ -437,7 +450,7 @@ public final class PocoLobby {
             action.setText(room.owner&&"p2p".equals(mode)?"Abrir mundo LAN":"Entrar no mundo");
             boolean available = v.optBoolean("packAvailable");
             if (!available) modsSynced = false;
-            action.setEnabled(room.owner ? (!PocoLobbyPack.uploading() && ("p2p".equals(mode)||!v.optString("target").isEmpty())) : modsSynced && available && !v.optString("target").isEmpty());
+            action.setEnabled(room.owner ? (migration == null && !PocoLobbyPack.uploading() && ("p2p".equals(mode)||!v.optString("target").isEmpty())) : modsSynced && available && !v.optString("target").isEmpty());
             ready.setEnabled(room.owner || modsSynced);
             syncPack.setVisibility(!inGame ? View.VISIBLE : View.GONE);
             syncPack.setEnabled(!inGame && (room.owner || available));
@@ -466,7 +479,7 @@ public final class PocoLobby {
             }
             new AlertDialog.Builder(a).setTitle("Escolher novo administrador da sala")
                     .setItems(names.toArray(new String[0]), (d,i) -> new AlertDialog.Builder(a)
-                            .setMessage("Oferecer administração a " + names.get(i) + "? O servidor dedicado continuará no mesmo endereço. O convidado precisa aceitar.")
+                            .setMessage("Oferecer administração a " + names.get(i) + "? " + ("cloud".equals(mode) ? "O servidor dedicado continuará no mesmo endereço." : "Somente a sala de espera será transferida, não o mundo.") + " O convidado precisa aceitar.")
                             .setPositiveButton("Oferecer", (x,w) -> change("migration-offer", obj("id", ids.get(i))))
                             .setNegativeButton("Cancelar", null).show()).show();
         }
@@ -513,7 +526,7 @@ public final class PocoLobby {
                 change("publish",obj("target",ip));}).setNegativeButton("Cancelar",null).show();
         }
         void enter(){
-            if(last==null)return;
+            if(last==null||last.optJSONObject("migration")!=null)return;
             if("p2p".equals(mode)&&!PocoSession.enabled(a))return;
             JSONArray list=last.optJSONArray("players");peerSkins=list==null?new JSONArray():list;
             String target=last.optString("target");

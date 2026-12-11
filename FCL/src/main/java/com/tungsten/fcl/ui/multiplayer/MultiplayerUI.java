@@ -93,6 +93,13 @@ public class MultiplayerUI extends FCLCommonUI implements View.OnClickListener, 
         findViewById(R.id.poco_join_ip).setOnClickListener(v -> PocoSession.join(getContext(), true));
         findViewById(R.id.poco_share_pack).setOnClickListener(v -> PocoSession.exportPack(getContext()));
         findViewById(R.id.poco_import_pack).setOnClickListener(v -> PocoSession.importPrompt(getContext(), ""));
+        View group = findViewById(R.id.poco_import_pack);
+        if (group.getParent() instanceof android.view.ViewGroup parent) {
+            android.widget.Button friends = new android.widget.Button(getContext());
+            friends.setText("Friends Online");
+            friends.setOnClickListener(v -> PocoLobby.showFriendsOnline(getContext()));
+            parent.addView(friends);
+        }
     }
 
 
