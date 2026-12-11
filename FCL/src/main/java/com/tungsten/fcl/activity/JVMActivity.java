@@ -26,6 +26,7 @@ import androidx.drawerlayout.widget.DrawerLayout;
 
 import com.tungsten.fcl.R;
 import com.tungsten.fcl.control.GameMenu;
+import com.tungsten.fcl.voice.AstraVoice;
 import com.tungsten.fcl.control.JarExecutorMenu;
 import com.tungsten.fcl.control.MenuCallback;
 import com.tungsten.fcl.control.MenuType;
@@ -51,6 +52,7 @@ import java.util.logging.Level;
 public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextureListener {
 
     private TextureView textureView;
+    private AstraVoice astraVoice;
 
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率投票 */
     @Nullable
@@ -127,6 +129,10 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         }
 
         addContentView(menu.getLayout(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (menuType == MenuType.GAME && menu instanceof GameMenu gameMenu) {
+            astraVoice = new AstraVoice(this, gameMenu.getBaseLayout());
+            astraVoice.install();
+        }
 
         applyMaxRefreshRatePolicy();
         DisplayManager displayManager = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
@@ -357,6 +363,10 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         CallbackBridge.windowWidth = width;
         CallbackBridge.windowHeight = height;
         SdlBridge.prepareSurface(this, nativeSurface, (ViewGroup) textureView.getParent(), this);
+        if (astraVoice != null) {
+            fclBridge.setenv("ASTRA_VOICE_PORT", astraVoice.port());
+            fclBridge.setenv("ASTRA_VOICE_TOKEN", astraVoice.capability());
+        }
         fclBridge.execute(nativeSurface, menu.getCallbackBridge());
         fclBridge.setSurfaceTexture(surfaceTexture);
         fclBridge.pushEventWindow(width, height);
@@ -416,6 +426,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onPause() {
+        if (astraVoice != null) astraVoice.pause();
         if (menu != null) {
             menu.onPause();
         }
@@ -427,6 +438,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onResume() {
+        if (astraVoice != null) astraVoice.resume();
         if (menu != null) {
             menu.onResume();
         }
@@ -450,6 +462,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (astraVoice != null && astraVoice.keyEvent(event)) return true;
         boolean handleEvent = true;
         if (menu != null && menuType == MenuType.GAME) {
             if (!(handleEvent = menu.getInput().handleKeyEvent(event))) {
@@ -517,6 +530,10 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onDestroy() {
+        if (astraVoice != null) {
+            astraVoice.close();
+            astraVoice = null;
+        }
         if (menu instanceof GameMenu) {
             ((GameMenu) menu).stopPocoThermal();
         }
@@ -535,6 +552,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && astraVoice != null) astraVoice.focusLost();
         CallbackBridge.nativeSetWindowAttrib(LwjglGlfwKeycode.GLFW_FOCUSED, hasFocus ? 1 : 0);
         // 启动器自身的弹窗（快捷输入、发送键值等）会短暂抢走窗口焦点，游戏此时仍在运行，
         // 不能转发失焦，否则游戏的“失去焦点时暂停”会弹出暂停菜单；真正的失焦跟随 onPause 转发

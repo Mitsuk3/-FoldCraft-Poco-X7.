@@ -195,6 +195,9 @@
             android:initOrder="101" />
     </application>
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="net.kdt.pojavlaunch.ffmpeg" />
 
         <intent>
