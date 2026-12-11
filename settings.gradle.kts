@@ -1,8 +1,16 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
         google()
         mavenCentral()
+        gradlePluginPortal()
+    }
+    // Resolve AGP directly from its official implementation artifact.
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "com.android.application" || requested.id.id == "com.android.library") {
+                useModule("com.android.tools.build:gradle:" + requested.version)
+            }
+        }
     }
 }
 plugins {
