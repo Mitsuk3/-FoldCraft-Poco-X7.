@@ -63,6 +63,7 @@ public final class PocoReleaseFeed {
             Comparator<Signature> cmp = Comparator.comparing(Signature::toCharsString);
             Arrays.sort(a, cmp); Arrays.sort(b, cmp);
             return Arrays.equals(a, b);
-        } catch (Exception e) { return false; }
+        } catch (Exception e) {
+             return false; }
     }
 }

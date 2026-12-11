@@ -30,33 +30,44 @@ final class PocoLobbyPack {
     private static final int CHUNK=524288;
     private static final AtomicBoolean uploading=new AtomicBoolean(), downloading=new AtomicBoolean();
     private PocoLobbyPack(){}
-    private static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
-    private static void toast(Activity a,String s){if(alive(a))Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
-    private static JSONObject auth(String code,String member)throws Exception{return new JSONObject().put("code",code).put("member",member);}
+    private static boolean alive(Activity a){
+        return !a.isFinishing()&&!a.isDestroyed();}
+    private static void toast(Activity a,String s){
+        if(alive(a))Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
+    private static JSONObject auth(String code,String member)throws Exception{
+        return new JSONObject().put("code",code).put("member",member);}
     private static JSONObject request(String op,JSONObject body)throws Exception{
         HttpsURLConnection c=(HttpsURLConnection)new URL(URL_BASE+op).openConnection();
         try{
             c.setConnectTimeout(15000);c.setReadTimeout(45000);c.setInstanceFollowRedirects(false);
             c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
             byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(bytes.length);
-            try(OutputStream o=c.getOutputStream()){o.write(bytes);}
+            try(OutputStream o=c.getOutputStream()){
+                o.write(bytes);}
             int status=c.getResponseCode();
             if(status!=200)throw new IOException("Pacote da sala indisponível (HTTP "+status+").");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192];int n;
-                while((n=in.read(buf))!=-1){if(out.size()+n>800000)throw new IOException("Resposta excessiva.");out.write(buf,0,n);}
+                while((n=in.read(buf))!=-1){
+                    if(out.size()+n>800000)throw new IOException("Resposta excessiva.");out.write(buf,0,n);}
                 return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
             }
-        }finally{c.disconnect();}
+        }finally{
+            c.disconnect();}
     }
     private static ProgressDialog progress(Activity a,String text){
         ProgressDialog d=new ProgressDialog(a);d.setTitle(text);d.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);d.setMax(100);d.setCancelable(false);d.show();return d;
     }
     private static void report(Activity a,ProgressDialog d,int value,String message){
-        a.runOnUiThread(()->{if(alive(a)){d.setMessage(message);d.setProgress(value);}});
+        a.runOnUiThread(()->{
+            if(alive(a)){
+            d.setMessage(message);d.setProgress(value);
+        }
+        });
     }
     static void publish(Activity a,String code,String member){
-        if(!uploading.compareAndSet(false,true)){toast(a,"Já existe um envio em andamento.");return;}
+        if(!uploading.compareAndSet(false,true)){
+            toast(a,"Já existe um envio em andamento.");return;}
         Profile profile=Profiles.getSelectedProfile();String id=Profiles.getSelectedVersion();
         ProgressDialog d=progress(a,"Preparando pacote do anfitrião");
         new Thread(()->{
@@ -65,7 +76,8 @@ final class PocoLobbyPack {
                 if(profile==null||id==null)throw new IOException("Selecione uma versão Forge.");
                 FCLGameRepository repo=profile.getRepository();Version v=repo.getVersion(id).resolve(repo);
                 String mc=repo.getGameVersion(id).orElse("");String forge="";
-                for(Library l:v.getLibraries())if(l.getName().startsWith("net.minecraftforge:forge:")&&l.getVersion().startsWith(mc+"-")){forge=l.getVersion().substring(mc.length()+1);break;}
+                for(Library l:v.getLibraries())if(l.getName().startsWith("net.minecraftforge:forge:")&&l.getVersion().startsWith(mc+"-")){
+                    forge=l.getVersion().substring(mc.length()+1);break;}
                 if(!"1.15.2".equals(mc)||!forge.matches("31\\.[0-9]+\\.[0-9]+"))throw new IOException("Publicação disponível para Forge 1.15.2 nesta revisão.");
                 File dir=new File(repo.getRunDirectory(id),"mods");
                 File[] mods=dir.listFiles(f->f.isFile()&&f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
@@ -88,8 +100,10 @@ final class PocoLobbyPack {
                         MessageDigest hash=MessageDigest.getInstance("SHA-256");long written=0;
                         zip.putNextEntry(new ZipEntry("overrides/mods/"+mod.getName()));
                         try(InputStream in=new BufferedInputStream(new FileInputStream(mod))){
-                            int n;while((n=in.read(buf))!=-1){written+=n;all+=n;if(all>MAX)throw new IOException("Pacote supera limite.");hash.update(buf,0,n);zip.write(buf,0,n);}
-                        }zip.closeEntry();list.put(new JSONObject().put("name",mod.getName()).put("bytes",written).put("sha256",PocoHostSync.sha(hash.digest())));
+                            int n;while((n=in.read(buf))!=-1){
+                                written+=n;all+=n;if(all>MAX)throw new IOException("Pacote supera limite.");hash.update(buf,0,n);zip.write(buf,0,n);}
+                        }
+                        zip.closeEntry();list.put(new JSONObject().put("name",mod.getName()).put("bytes",written).put("sha256",PocoHostSync.sha(hash.digest())));
                     }
                 }
                 if(file.length()>MAX)throw new IOException("Pacote supera 96 MiB.");
@@ -106,13 +120,20 @@ final class PocoLobbyPack {
                     }
                 }
                 request("pack-finish",auth(code,member).put("generation",generation));
-            }catch(Exception e){error=e.getMessage()==null?"Falha no envio.":e.getMessage();}
-            finally{if(file!=null)file.delete();uploading.set(false);}
-            String failure=error;a.runOnUiThread(()->{if(alive(a)){d.dismiss();toast(a,failure==null?"Pacote disponível na sala por até 6 horas.":failure);}});
+            }catch(Exception e){
+                error=e.getMessage()==null?"Falha no envio.":e.getMessage();
+            } finally{
+                if(file!=null)file.delete();uploading.set(false);}
+            String failure=error;a.runOnUiThread(()->{
+                if(alive(a)){
+                d.dismiss();toast(a,failure==null?"Pacote disponível na sala por até 6 horas.":failure);
+            }
+            });
         },"PocoLobbyPackUpload").start();
     }
     static void download(Activity a,String code,String member,Runnable ready){
-        if(!downloading.compareAndSet(false,true)){toast(a,"Sincronização em andamento.");return;}
+        if(!downloading.compareAndSet(false,true)){
+            toast(a,"Sincronização em andamento.");return;}
         Profile profile=Profiles.getSelectedProfile();
         ProgressDialog d=progress(a,"Sincronizando Minecraft, Forge e mods");
         new Thread(()->{
@@ -126,7 +147,11 @@ final class PocoLobbyPack {
                 if(selected!=null&&PocoHostSync.compare(profile,selected,manifest,required)==0)matching=selected;
                 if(matching==null)for(Version v:profile.getRepository().getVersions()){
                     if(v.isHidden()||v.getId().equals(selected))continue;
-                    try{if(PocoHostSync.compare(profile,v.getId(),manifest,required)==0){matching=v.getId();break;}}catch(Exception ignored){}
+                    try{
+                        if(PocoHostSync.compare(profile,v.getId(),manifest,required)==0){
+                        matching=v.getId();break;
+                    }
+                    }catch(Exception ignored){}
                 }
                 if(matching==null){
                     long bytes=manifest.getLong("bytes");if(a.getCacheDir().getUsableSpace()<bytes+64L*1048576)throw new IOException("Espaço insuficiente.");
@@ -144,16 +169,23 @@ final class PocoLobbyPack {
                     if(!PocoHostSync.sha(hash.digest()).equals(manifest.getString("sha256")))throw new IOException("SHA-256 divergente.");
                     PocoHostSync.validateArchive(file,manifest);parsed=ModpackHelper.readModpackManifest(file.toPath(),StandardCharsets.UTF_8);
                 }
-            }catch(Exception e){if(file!=null)file.delete();file=null;error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();}
-            finally{downloading.set(false);}
+            }catch(Exception e){
+                if(file!=null)file.delete();file=null;error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();
+            } finally{
+                downloading.set(false);}
             File downloaded=file;JSONObject m=manifest;Modpack pack=parsed;String found=matching,failure=error;
             a.runOnUiThread(()->{
-                if(!alive(a)){if(downloaded!=null)downloaded.delete();return;}
+                if(!alive(a)){
+                    if(downloaded!=null)downloaded.delete();return;}
                 d.dismiss();
-                if(failure!=null){new AlertDialog.Builder(a).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
-                if(Profiles.getSelectedProfile()!=profile){if(downloaded!=null)downloaded.delete();toast(a,"Perfil alterado.");return;}
-                if(found!=null){profile.setSelectedVersion(found);toast(a,"Versão e mods já conferidos.");ready.run();return;}
-                PocoHostSync.installVerified(a,profile,downloaded,pack,m,id->{toast(a,"Minecraft, Forge e mods sincronizados.");ready.run();});
+                if(failure!=null){
+                    new AlertDialog.Builder(a).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
+                if(Profiles.getSelectedProfile()!=profile){
+                    if(downloaded!=null)downloaded.delete();toast(a,"Perfil alterado.");return;}
+                if(found!=null){
+                    profile.setSelectedVersion(found);toast(a,"Versão e mods já conferidos.");ready.run();return;}
+                PocoHostSync.installVerified(a,profile,downloaded,pack,m,id->{
+                    toast(a,"Minecraft, Forge e mods sincronizados.");ready.run();});
             });
         },"PocoLobbyPackDownload").start();
     }

@@ -84,7 +84,8 @@ public final class PocoHostSync {
                 return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
             }
         } finally {
-            c.disconnect(); }
+            c.disconnect(); 
+            }
     }
 
     static Map<String,String> validate(JSONObject m) throws Exception {
@@ -125,7 +126,8 @@ public final class PocoHostSync {
         Map<String,String> local=new HashMap<>();
         if(files!=null)for(File f:files){
             if(Files.isSymbolicLink(f.toPath())) {
-                differences++; continue; }
+                differences++; continue; 
+                }
             local.put(f.getName(),digest(f));
         }
         for(Map.Entry<String,String> e:remote.entrySet())
@@ -163,7 +165,8 @@ public final class PocoHostSync {
                     }
                 }
             }catch(Exception e){
-                error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();}
+                error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();
+                }
             JSONObject m=result;int count=differences;String failure=error;String compatible=matching;
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed())return;
@@ -196,7 +199,8 @@ public final class PocoHostSync {
 
     private static void download(Activity activity,Profile profile,String invite,JSONObject m){
         if(profile==null){
-            Toast.makeText(activity,"Selecione um perfil.",Toast.LENGTH_LONG).show();return;}
+            Toast.makeText(activity,"Selecione um perfil.",Toast.LENGTH_LONG).show();return;
+            }
         ProgressDialog progress=new ProgressDialog(activity);
         progress.setMessage("Baixando e verificando pacote do anfitrião…");
         progress.setCancelable(false);progress.show();
@@ -221,18 +225,22 @@ public final class PocoHostSync {
                     if(total!=expected||!sha(hash.digest()).equals(m.getString("sha256")))
                         throw new IOException("Pacote divergente do manifesto. Download descartado.");
                 }finally{
-                    c.disconnect();}
+                    c.disconnect();
+                    }
                 validateArchive(target,m);
                 parsed=ModpackHelper.readModpackManifest(target.toPath(),StandardCharsets.UTF_8);
             }catch(Exception e){
-                if(target!=null)target.delete();target=null;error=e.getMessage();}
+                if(target!=null)target.delete();target=null;error=e.getMessage();
+                }
             File file=target;String failure=error;Modpack pack=parsed;
             activity.runOnUiThread(()->{
                 if(activity.isFinishing()||activity.isDestroyed()){
-                    if(file!=null)file.delete();return;}
+                    if(file!=null)file.delete();return;
+                    }
                 progress.dismiss();
                 if(file==null){
-                    new AlertDialog.Builder(activity).setTitle("Download não concluído").setMessage(failure).setPositiveButton("OK",null).show();return;}
+                    new AlertDialog.Builder(activity).setTitle("Download não concluído").setMessage(failure).setPositiveButton("OK",null).show();return;
+                    }
                 installAndJoin(activity,profile,file,pack,m);
             });
         },"PocoHostDownload").start();
@@ -273,7 +281,8 @@ public final class PocoHostSync {
                 if(path.equals("manifest.json")){
                     if(size>262144)throw new IOException("Manifesto ZIP excessivo.");
                     byte[] data;
-                    try(InputStream in=zip.getInputStream(entry)){data=in.readNBytes(262145);}
+                    try(InputStream in=zip.getInputStream(entry)){
+                        data=in.readNBytes(262145);}
                     if(data.length!=size)throw new IOException("Manifesto ZIP inválido.");
                     JSONObject mf=new JSONObject(new String(data,StandardCharsets.UTF_8));
                     JSONObject mc=mf.getJSONObject("minecraft");
@@ -294,7 +303,8 @@ public final class PocoHostSync {
                 long total=0;
                 try(InputStream in=zip.getInputStream(entry)){
                     byte[] b=new byte[65536];int n;
-                    while((n=in.read(b))!=-1){total+=n;if(total>size)throw new IOException("Mod excede tamanho.");md.update(b,0,n);}
+                    while((n=in.read(b))!=-1){
+                        total+=n;if(total>size)throw new IOException("Mod excede tamanho.");md.update(b,0,n);}
                 }
                 if(total!=size||!required.get(name).equals(sha(md.digest())))throw new IOException("Mod divergente: "+name);
             }
@@ -311,10 +321,13 @@ public final class PocoHostSync {
             file.delete();Toast.makeText(activity,"Perfil indisponível.",Toast.LENGTH_LONG).show();return;
         }
         String id="Fold-Sala-"+m.optString("minecraft")+"-"+UUID.randomUUID().toString().substring(0,12);
-        if(profile.getRepository().versionIdConflicts(id)){file.delete();return;}
+        if(profile.getRepository().versionIdConflicts(id)){
+            file.delete();return;}
         Task<?> install;
-        try{install=ModpackHelper.getInstallTask(profile,file,id,pack);}
-        catch(Exception e){file.delete();Toast.makeText(activity,"Não foi possível preparar a instalação.",Toast.LENGTH_LONG).show();return;}
+        try{
+            install=ModpackHelper.getInstallTask(profile,file,id,pack);
+        } catch(Exception e){
+            file.delete();Toast.makeText(activity,"Não foi possível preparar a instalação.",Toast.LENGTH_LONG).show();return;}
         TaskDialog pane=new TaskDialog(activity,new TaskCancellationAction(AppCompatDialog::dismiss));
         pane.setTitle("Instalando Minecraft, Forge e mods");
         TaskExecutor executor=install.executor(new TaskListener(){
@@ -330,12 +343,15 @@ public final class PocoHostSync {
                     String error=null;
                     try{
                         if(compare(profile,id,m,validate(m))!=0)throw new IOException("A instalação não corresponde ao anfitrião.");
-                    }catch(Exception e){error=e.getMessage()==null?"Falha na conferência.":e.getMessage();}
+                    }catch(Exception e){
+                        error=e.getMessage()==null?"Falha na conferência.":e.getMessage();}
                     String failure=error;
                     activity.runOnUiThread(()->{
                         if(activity.isFinishing()||activity.isDestroyed())return;
-                        if(failure!=null){new AlertDialog.Builder(activity).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
-                        if(Profiles.getSelectedProfile()!=profile){Toast.makeText(activity,"Perfil mudou. Selecione a instalação sincronizada.",Toast.LENGTH_LONG).show();return;}
+                        if(failure!=null){
+                            new AlertDialog.Builder(activity).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
+                        if(Profiles.getSelectedProfile()!=profile){
+                            Toast.makeText(activity,"Perfil mudou. Selecione a instalação sincronizada.",Toast.LENGTH_LONG).show();return;}
                         profile.setSelectedVersion(id);
                         done.accept(id);
                     });

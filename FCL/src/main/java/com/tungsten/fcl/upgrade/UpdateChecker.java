@@ -133,7 +133,8 @@ public class UpdateChecker {
             if (visibleUpdate != null && visibleUpdate.isShowing()) return;
             UpdateDialog dialog = new UpdateDialog(context, version);
             visibleUpdate = dialog;
-            dialog.setOnDismissListener(d -> { if (visibleUpdate == dialog) visibleUpdate = null; });
+            dialog.setOnDismissListener(d -> {
+                 if (visibleUpdate == dialog) visibleUpdate = null; });
             dialog.show();
         });
     }

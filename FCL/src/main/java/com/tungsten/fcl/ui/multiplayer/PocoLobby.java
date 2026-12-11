@@ -40,8 +40,10 @@ public final class PocoLobby {
     private static JSONObject obj(Object... pairs) {
         JSONObject o=new JSONObject();
         try{
-            for(int i=0;i<pairs.length;i+=2)o.put((String)pairs[i],pairs[i+1]);} catch(JSONException e){
-            throw new IllegalArgumentException(e);}
+            for(int i=0;i<pairs.length;i+=2)o.put((String)pairs[i],pairs[i+1]);
+            } catch(JSONException e){
+            throw new IllegalArgumentException(e);
+            }
         return o;
     }
     private static JSONObject auth(Room r){
@@ -58,7 +60,8 @@ public final class PocoLobby {
             byte[] data=body.toString().getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(data.length);
             try(OutputStream out=c.getOutputStream()){
-                out.write(data);}
+                out.write(data);
+                }
             int status=c.getResponseCode();
             if(status!=200)throw new IOException(status==429?"Muitas tentativas. Tente mais tarde.":status==404?"Sala indisponível ou convite expirado.":"Serviço indisponível (HTTP "+status+").");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -67,18 +70,22 @@ public final class PocoLobby {
                 return new JSONObject(out.toString("UTF-8"));
             }
         }finally{
-            c.disconnect();}
+            c.disconnect();
+            }
     }
     private static void async(Activity a,String op,JSONObject body,Result result,boolean quiet){
         new Thread(()->{
             JSONObject value=null;String error=null;
             try{
-                value=request(op,body);}catch(Exception e){
-                error=e.getMessage();}
+                value=request(op,body);
+                }catch(Exception e){
+                error=e.getMessage();
+                }
             JSONObject v=value;String err=error;
             UI.post(()->{
                 if(!alive(a))return;if(v==null){
-                if(!quiet)message(a,err==null?"Falha de conexão.":err);result.done(null);}else result.done(v);});
+                if(!quiet)message(a,err==null?"Falha de conexão.":err);result.done(null);
+                }else result.done(v);});
         },"PocoLobby-"+op).start();
     }
     private static android.content.SharedPreferences prefs(Context c){
@@ -93,7 +100,8 @@ public final class PocoLobby {
         Account a=Accounts.getSelectedAccount();return a instanceof OfflineAccount?a.getUsername():"";}
     private static OfflineAccount localNick(String nick){
         for(Account a:Accounts.getAccounts())if(a instanceof OfflineAccount o&&o.getUsername().equals(nick)){
-            Accounts.setSelectedAccount(o);return o;}
+            Accounts.setSelectedAccount(o);return o;
+            }
         OfflineAccount a=Accounts.FACTORY_OFFLINE.create(nick,OfflineAccountFactory.getUUIDFromUserName(nick));
         Accounts.addAccount(a);Accounts.setSelectedAccount(a);return a;
     }
@@ -147,12 +155,15 @@ public final class PocoLobby {
         Button create=AstraLobbyPanel.button(a,"Criar sala",true,()->{
                 String n=nick.getText().toString().trim(),room=name.getText().toString().trim();
                 if(!n.matches("[A-Za-z0-9_]{1,16}")||room.isEmpty()||room.length()>48){
-                    message(a,"Confira o apelido e o nome da sala.");return;}
+                    message(a,"Confira o apelido e o nome da sala.");return;
+                    }
                 String mode=types.getCheckedRadioButtonId()==cloud.getId()?"cloud":"p2p";
                 if("p2p".equals(mode)&&!PocoSession.enabled(a))return;
                 JSONObject b=identity(n,share.isChecked());try{
-                    b.put("name",room).put("mode",mode);}catch(JSONException e){
-                    return;}
+                    b.put("name",room).put("mode",mode);
+                    }catch(JSONException e){
+                    return;
+                    }
                 createDialog.dismiss();
                 open(a,"create",b,true,sharePack.isChecked()&&"p2p".equals(mode));
             });
@@ -165,20 +176,25 @@ public final class PocoLobby {
         new AlertDialog.Builder(a).setTitle("Entrar na sala "+code).setMessage("O anfitrião precisa aprovar a entrada. Não é necessário criar conta externa.")
             .setView(form).setPositiveButton("Solicitar entrada",(d,w)->{
                 String n=nick.getText().toString().trim();if(!n.matches("[A-Za-z0-9_]{1,16}")){
-                    message(a,"Apelido inválido.");return;}
+                    message(a,"Apelido inválido.");return;
+                    }
                 JSONObject b=identity(n,share.isChecked());try{
-                    b.put("code",code);}catch(JSONException e){
+                    b.put("code",code);
+                    }catch(JSONException e){
                     return;
-                }open(a,"join",b,false);
+                }
+                open(a,"join",b,false);
             }).setNegativeButton("Cancelar",null).show();
     }
-    private static void open(Activity a,String op,JSONObject b,boolean owner){open(a,op,b,owner,false);}
+    private static void open(Activity a,String op,JSONObject b,boolean owner){
+        open(a,op,b,owner,false);}
     private static void open(Activity a,String op,JSONObject b,boolean owner,boolean sharePack){
         async(a,op,b,v->{
             if(v==null)return;
             String code=v.optString("code"),member=v.optString("member");
             if(!code.matches("[0-9]{5}")||!member.matches("[0-9a-f]{48}")){
-                message(a,"O serviço não retornou um código de sala válido.");return;}
+                message(a,"O serviço não retornou um código de sala válido.");return;
+                }
             Room r=new Room(code,member,v.optString("id"),owner);remember(a,r);new Screen(a,r).show();
             if(owner&&sharePack)PocoLobbyPack.publish(a,r.code,r.member);},false);
     }
@@ -192,7 +208,8 @@ public final class PocoLobby {
             if(o.outWidth!=64||(o.outHeight!=32&&o.outHeight!=64))return null;
             return BitmapFactory.decodeByteArray(b,0,b.length);
         }catch(Exception ignored){
-            return null;}
+            return null;
+            }
     }
     private static Bitmap head(String encoded){
         Bitmap b=skinBitmap(encoded);if(b==null)return null;
@@ -208,7 +225,8 @@ public final class PocoLobby {
     public static void showGameLobby(Activity a){
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
         if(code==null||member==null){
-            message(a,"Este mundo foi aberto sem sala de espera.");return;}
+            message(a,"Este mundo foi aberto sem sala de espera.");return;
+            }
         new Screen(a,new Room(code,member,"",true),true).show();
     }
     public static void addPeerSkins(YggdrasilServer server,String own){
@@ -226,13 +244,16 @@ public final class PocoLobby {
     }
     static void attachVoice(Bundle b){
         Room r=voiceLaunch;
-        if(r!=null){b.putString("POCO_VOICE_CODE",r.code);b.putString("POCO_VOICE_MEMBER",r.member);}
+        if(r!=null){
+            b.putString("POCO_VOICE_CODE",r.code);b.putString("POCO_VOICE_MEMBER",r.member);}
     }
-    static void clearVoiceLaunch(){voiceLaunch=null;}
+    static void clearVoiceLaunch(){
+        voiceLaunch=null;}
     public static void attachHost(Bundle b){
         Room r=activeHost;if(r!=null){
         b.putString("POCO_LOBBY_CODE",r.code);b.putString("POCO_LOBBY_MEMBER",r.member);
-    }}
+    }
+    }
     public static void publishNative(Activity a,String nativeCode){
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
         if(code==null||member==null||nativeCode==null||nativeCode.isEmpty())return;
@@ -247,8 +268,11 @@ public final class PocoLobby {
             &&Terracotta.stateProperty().get() instanceof TerracottaState.HostOK;
     }
     private static void publishAttempt(Activity a,Room r,String nativeCode,long generation,int failures){
-        if(!currentHost(a,generation)) {if(generation==heartbeatGeneration)nativePublishing="";return;}
-        JSONObject b=auth(r);try{b.put("target",nativeCode);}catch(JSONException e){nativePublishing="";return;}
+        if(!currentHost(a,generation)) {
+            if(generation==heartbeatGeneration)nativePublishing="";return;}
+        JSONObject b=auth(r);try{
+            b.put("target",nativeCode);}catch(JSONException e){
+            nativePublishing="";return;}
         async(a,"publish",b,v->{
             if(generation!=heartbeatGeneration)return;
             if(v==null){
@@ -266,7 +290,8 @@ public final class PocoLobby {
     private static void heartbeat(Activity a,Room r,String nativeCode,long generation,int failures){
         UI.postDelayed(()->{
             if(!currentHost(a,generation)||!nativeCode.equals(nativePublished)){
-                if(generation==heartbeatGeneration){nativePublished="";nativePublishing="";}
+                if(generation==heartbeatGeneration){
+                    nativePublished="";nativePublishing="";}
                 return;
             }
             async(a,"state",auth(r),v->{
@@ -331,14 +356,16 @@ public final class PocoLobby {
             try{
                 Iterator<String> keys=extras.keys();while(keys.hasNext()){
                 String k=keys.next();b.put(k,extras.get(k));}}catch(JSONException e){
-                return;}
+                return;
+                }
             async(a,op,b,v->{
                 if(v!=null&&!stopped)render(v);},false);
         }
         void render(JSONObject v){
             last=v;players.removeAllViews();title.setText("Código: "+room.code);
             if(!v.optBoolean("approved")){
-                status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);syncPack.setEnabled(false);return;}
+                status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);syncPack.setEnabled(false);return;
+                }
             mode=v.optString("mode");
             title.setText(v.optString("name")+"  •  "+room.code);
             long expiry=v.optLong("expiresAt",0);
@@ -376,7 +403,8 @@ public final class PocoLobby {
                     .setPositiveButton("Disponibilizar",(d,w)->PocoLobbyPack.publish(a,room.code,room.member)).setNegativeButton("Cancelar",null).show();
             }else if(last.optBoolean("packAvailable")){
                 PocoLobbyPack.download(a,room.code,room.member,()->{
-                    if(!stopped){change("ready",obj("ready",true));refresh();}
+                    if(!stopped){
+                        change("ready",obj("ready",true));refresh();}
                 });
             }
         }
@@ -386,7 +414,8 @@ public final class PocoLobby {
                 .setPositiveButton("Publicar",(d,w)->{
                     String ip=address.getText().toString().trim();if(!ip.matches("[A-Za-z0-9.\\-:\\[\\]]{1,255}")){
                     message(a,"Endereço inválido.");return;
-                }change("publish",obj("target",ip));}).setNegativeButton("Cancelar",null).show();
+                }
+                change("publish",obj("target",ip));}).setNegativeButton("Cancelar",null).show();
         }
         void enter(){
             if(last==null)return;
@@ -417,7 +446,8 @@ public final class PocoLobby {
                 clearPeerSkins();
                 message(a,"cloud".equals(mode)?"Você saiu. O servidor dedicado não recebeu comando de desligamento.":"Você saiu da sala.");
 
-            }},false);
+            }
+            },false);
         }
     }
 }

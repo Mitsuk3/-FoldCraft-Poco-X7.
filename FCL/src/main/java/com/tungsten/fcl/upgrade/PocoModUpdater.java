@@ -42,23 +42,31 @@ public final class PocoModUpdater {
         UI.postDelayed(this,120000);
     }};
     private PocoModUpdater(){}
-    public static boolean isInstalling(){return installing.get();}
+    public static boolean isInstalling(){
+        return installing.get();}
     public static void start(Activity a){
         if(owner.get()!=a)deferred.clear();
         owner=new WeakReference<>(a);UI.removeCallbacks(poll);UI.postDelayed(poll,3500);
     }
     public static void stop(Activity a){
-        if(owner.get()==a){owner.clear();UI.removeCallbacks(poll);
-            if(notice!=null){notice.dismiss();notice=null;}}
+        if(owner.get()==a){
+            owner.clear();UI.removeCallbacks(poll);
+            if(notice!=null){
+                notice.dismiss();notice=null;
+            }
+            }
     }
-    private static boolean active(Activity a){return owner.get()==a&&!a.isFinishing()&&!a.isDestroyed();}
+    private static boolean active(Activity a){
+        return owner.get()==a&&!a.isFinishing()&&!a.isDestroyed();}
     private static class Release {
         final String version,name,url,digest; final long size;
-        Release(String v,String n,String u,String d,long s){version=v;name=n;url=u;digest=d;size=s;}
+        Release(String v,String n,String u,String d,long s){
+            version=v;name=n;url=u;digest=d;size=s;}
     }
     private static class Local {
         final File file,dir;final String version,id;
-        Local(File f,File d,String v,String i){file=f;dir=d;version=v;id=i;}
+        Local(File f,File d,String v,String i){
+            file=f;dir=d;version=v;id=i;}
     }
     private static String metadata(File f)throws Exception{
         try(JarFile jar=new JarFile(f)){
@@ -71,7 +79,8 @@ public final class PocoModUpdater {
     }
     private static byte[] read(InputStream in,int max)throws IOException{
         ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;
-        while((n=in.read(b))!=-1){if(out.size()+n>max)throw new IOException("Resposta excessiva.");out.write(b,0,n);}
+        while((n=in.read(b))!=-1){
+            if(out.size()+n>max)throw new IOException("Resposta excessiva.");out.write(b,0,n);}
         return out.toByteArray();
     }
     private static HttpsURLConnection connect(String url)throws IOException{
@@ -86,7 +95,8 @@ public final class PocoModUpdater {
             c.setRequestProperty("Accept","application/vnd.github+json");
             if(c.getResponseCode()!=200)throw new IOException("Catálogo indisponível.");
             JSONArray releases;
-            try(InputStream in=c.getInputStream()){releases=new JSONArray(new String(read(in,2*1024*1024),StandardCharsets.UTF_8));}
+            try(InputStream in=c.getInputStream()){
+                releases=new JSONArray(new String(read(in,2*1024*1024),StandardCharsets.UTF_8));}
             Release best=null;
             for(int i=0;i<releases.length();i++){
                 JSONObject r=releases.optJSONObject(i);if(r==null||r.optBoolean("draft")||r.optBoolean("prerelease"))continue;
@@ -104,7 +114,8 @@ public final class PocoModUpdater {
                 }
             }
             return best;
-        }finally{c.disconnect();}
+        }finally{
+            c.disconnect();}
     }
     private static Local find(Profile profile,String id)throws Exception{
         if(id==null||!profile.getRepository().hasVersion(id))return null;
@@ -156,8 +167,10 @@ public final class PocoModUpdater {
                     notice.setOnCancelListener(d->deferred.put(key,SystemClock.elapsedRealtime()+1800000));
                     notice.setOnDismissListener(d->notice=null);notice.show();
                 });
-            }catch(Exception e){android.util.Log.w("PocoModUpdater","Mod check unavailable",e);}
-            finally{checking.set(false);}
+            }catch(Exception e){
+                android.util.Log.w("PocoModUpdater","Mod check unavailable",e);
+            } finally{
+                checking.set(false);}
         },"FoldModCheck").start();
     }
     private static HttpsURLConnection assetConnection(String url)throws Exception{
@@ -172,9 +185,13 @@ public final class PocoModUpdater {
         }
         throw new IOException("Redirecionamentos excessivos.");
     }
-    private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();}
+    private static String hex(byte[] b){
+        StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));return s.toString();}
     private static String digest(File f)throws Exception{
-        MessageDigest md=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(f)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)md.update(b,0,n);}return hex(md.digest());
+        MessageDigest md=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(f)){
+            byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)md.update(b,0,n);
+        }
+        return hex(md.digest());
     }
     private static void install(Activity a,Profile profile,Local local,Release r){
         if(!active(a)||JVMActivity.isGameRunning()||!installing.compareAndSet(false,true))return;
@@ -190,10 +207,16 @@ public final class PocoModUpdater {
                 MessageDigest hash=MessageDigest.getInstance("SHA-256");HttpsURLConnection c=assetConnection(r.url);
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
                     byte[] b=new byte[65536];int n;long total=0;int last=-1;
-                    while((n=in.read(b))!=-1){total+=n;if(total>r.size)throw new IOException("Tamanho divergente.");hash.update(b,0,n);out.write(b,0,n);int p=(int)(total*100/r.size);if(p!=last){last=p;UI.post(()->{if(active(a))progress.setProgress(p);});}}
+                    while((n=in.read(b))!=-1){
+                        total+=n;if(total>r.size)throw new IOException("Tamanho divergente.");hash.update(b,0,n);out.write(b,0,n);int p=(int)(total*100/r.size);if(p!=last){
+                        last=p;UI.post(()->{
+                        if(active(a))progress.setProgress(p);});
+                    }
+                    }
                     out.getFD().sync();
                     if(total!=r.size||!hex(hash.digest()).equals(r.digest))throw new IOException("SHA-256 ou tamanho divergente.");
-                }finally{c.disconnect();}
+                }finally{
+                    c.disconnect();}
                 if(!r.version.equals(metadata(temp)))throw new IOException("JAR não corresponde ao mod e versão anunciados.");
                 if(JVMActivity.isGameRunning()||!active(a)||!Objects.equals(Profiles.getSelectedVersion(),local.id)||Profiles.getSelectedProfile()!=profile)throw new IOException("Feche o jogo e mantenha a instalação selecionada.");
                 current=find(profile,local.id);
@@ -206,12 +229,17 @@ public final class PocoModUpdater {
                 if(!oldHash.equals(digest(backup)))throw new IOException("Backup não conferiu.");
                 // Keep the original filename to avoid ever leaving two active copies.
                 Files.move(temp.toPath(),local.file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-            }catch(Exception e){error=e.getMessage()==null?"Falha ao atualizar o mod.":e.getMessage();}
-            finally{if(temp!=null)temp.delete();installing.set(false);}
-            String failure=error;UI.post(()->{if(!a.isFinishing()&&!a.isDestroyed()){progress.dismiss();new AlertDialog.Builder(a)
+            }catch(Exception e){
+                error=e.getMessage()==null?"Falha ao atualizar o mod.":e.getMessage();
+            } finally{
+                if(temp!=null)temp.delete();installing.set(false);}
+            String failure=error;UI.post(()->{
+                if(!a.isFinishing()&&!a.isDestroyed()){
+                progress.dismiss();new AlertDialog.Builder(a)
                 .setTitle(failure==null?"Mod atualizado":"Atualização não concluída")
                 .setMessage(failure==null?"JoJo Bizarre Survival "+r.version+" instalado. Backup em .fold-mod-backups. Inicie o Minecraft normalmente.":failure)
-                .setPositiveButton("OK",null).show();}});
+                .setPositiveButton("OK",null).show();
+                }});
         },"FoldModInstall").start();
     }
 }

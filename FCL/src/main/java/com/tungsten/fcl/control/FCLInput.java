@@ -174,7 +174,8 @@ public class FCLInput implements View.OnCapturedPointerListener {
                     parent.getLocationOnScreen(cursorOrigin);
                     cursor.setX(x+padOrigin[0]-cursorOrigin[0]);
                     cursor.setY(y+padOrigin[1]-cursorOrigin[1]);
-                }else{cursor.setX(x);cursor.setY(y);}
+                }else{
+                    cursor.setX(x);cursor.setY(y);}
                 menu.setCursorX(x);menu.setCursorY(y);menu.setPointerX(x);menu.setPointerY(y);
                 if(menu.getBridge()!=null)menu.getBridge().pushEventFramebufferPointer(
                     PointerGeometry.project(x,left,texture.getWidth(),CallbackBridge.windowWidth),
