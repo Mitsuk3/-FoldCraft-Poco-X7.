@@ -69,6 +69,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     private var jobError = ""
     private var audio: File? = null
     private var jobTimeout: Runnable? = null
+    private val hostVoice = HostVoiceCapture(activity, { cancel() }, { held || recognizer != null })
 
     fun install() {
         panel.orientation = LinearLayout.HORIZONTAL
@@ -78,6 +79,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
         settings.contentDescription = "Configurações de voz"
         panel.addView(mic, LinearLayout.LayoutParams(dp(72), dp(48)))
         panel.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
+        panel.addView(hostVoice.button, LinearLayout.LayoutParams(dp(80), dp(48)))
         root.addView(panel)
         position()
         mic.setOnTouchListener { v, e ->
@@ -119,10 +121,12 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
         cancel()
         val labels = arrayOf("Tecla: " + KeyEvent.keyCodeToString(key()), "Posição do botão",
             "Botão touch: " + if (prefs.getBoolean("touch", true)) "visível" else "oculto",
-            "Rede para voz: " + if (network()) "permitida" else "desativada")
+            "Rede para voz: " + (if (network()) "permitida" else "desativada"),
+            "Astra Host Voice — chat e filtro")
         AlertDialog.Builder(activity).setTitle("Astra Voice • Português (Brasil)")
             .setItems(labels) { _, which ->
                 when (which) {
+                    4 -> hostVoice.configure()
                     0 -> AlertDialog.Builder(activity).setTitle("Tecla de voz (segurar)")
                         .setItems(arrayOf("F8", "F9", "F10", "V", "B", "Desativar")) { _, i ->
                             prefs.edit().putInt("key", intArrayOf(KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9,
@@ -147,6 +151,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     }
 
     fun keyEvent(event: KeyEvent): Boolean {
+        if (hostVoice.keyEvent(event)) return true
         if (event.keyCode != key() || !foreground || closed) return false
         when (event.action) {
             KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) press()
@@ -163,6 +168,10 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
 
     private fun press() {
         if (!foreground || closed || held || recognizer != null) return
+        if (hostVoice.microphoneBusy()) {
+            Toast.makeText(activity, "Microfone ocupado pelo chat do host.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4921)
             Toast.makeText(activity, "Permita o microfone e pressione novamente.", Toast.LENGTH_SHORT).show()
@@ -253,13 +262,14 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     }
 
     fun pause() {
+        hostVoice.pause()
         foreground = false
         cancel()
         stopTts("paused")
     }
 
-    fun resume() { if (!closed) foreground = true }
-    fun focusLost() { cancel() }
+    fun resume() { if (!closed) { foreground = true; hostVoice.resume() } }
+    fun focusLost() { hostVoice.focusLost(); cancel() }
 
     private fun ensureTts() {
         if (tts != null || closed) return
@@ -408,6 +418,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     }
 
     fun close() {
+        hostVoice.close()
         closed = true
         cancel()
         try { server?.close() } catch (_: Exception) {}
