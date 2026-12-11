@@ -12,12 +12,16 @@ on:
   workflow_dispatch:
   workflow_call:
 
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build for ${{matrix.arch}}
     strategy:
       matrix:
-        arch: ["all", "arm", "arm64", "x86", "x86_64"]
+        arch: ${{ fromJSON(github.ref_name == 'feature/astra-native-voice' && '["arm64"]' || '["all","arm","arm64","x86","x86_64"]') }}
       fail-fast: false
     env:
       FCL_KEYSTORE_PASSWORD: ${{ secrets.FCL_KEYSTORE_PASSWORD }}
@@ -50,6 +54,18 @@ jobs:
           chmod +x gradlew
           ./gradlew assemblefordebug -Darch=${{ matrix.arch }} --no-daemon
 
+      - name: Validate ARM64 APK contents and signature
+        if: ${{ matrix.arch == 'arm64' && github.ref_name == 'feature/astra-native-voice' }}
+        run: |
+          set -eu
+          apk=$(find FCL/build/outputs/apk -name '*arm64-v8a.apk' -type f | head -n 1)
+          test -n "$apk"
+          unzip -t "$apk" >/dev/null
+          unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libastra_rnnoise.so'
+          unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libastra_opus.so'
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --verbose "$apk"
+          sha256sum "$apk"
       - name: Upload apk
         uses: actions/upload-artifact@v6
         with:
