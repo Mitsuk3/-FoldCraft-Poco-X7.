@@ -18,6 +18,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
 import android.widget.Toast
 import com.tungsten.fcl.terracotta.Terracotta
 import com.tungsten.fcl.terracotta.TerracottaState
@@ -52,6 +56,7 @@ internal class HostVoiceCapture(
         visibility = if (prefs.getBoolean("enabled", false)) View.VISIBLE else View.GONE
     }
     private val active = AtomicBoolean(false)
+    private val playback = HostVoicePlayback()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var sink: RoomAudioSink? = null
@@ -76,7 +81,20 @@ internal class HostVoiceCapture(
     /** Only call from a verified room adapter on the main thread. */
     fun attachAuthorizedSink(next: RoomAudioSink?) {
         stop()
+        playback.close()
         sink = next
+    }
+
+    /** Called only by the authenticated adapter, on the main thread. */
+    fun setRoomMembers(members: Map<String, String>) {
+        if (closed || !foreground || !prefs.getBoolean("enabled", false) || !roomReady() || sink?.isAuthorized() != true) return
+        playback.setMembers(members)
+        playback.start()
+    }
+
+    /** Sender ID must come from authenticated transport, not the wire payload. */
+    fun receiveOpus(sender: String, packet: ByteArray, size: Int) {
+        if (sink?.isAuthorized() == true) playback.offer(sender, packet, size)
     }
 
     fun microphoneBusy(): Boolean = worker != null || active.get()
@@ -100,7 +118,8 @@ internal class HostVoiceCapture(
             "Filtro: " + arrayOf("Desligado", "Equilibrado", "Forte")[mode],
             "Tecla: " + KeyEvent.keyCodeToString(prefs.getInt("key", KeyEvent.KEYCODE_F10)),
             "Diagnóstico local (sem transmissão)",
-            "Transporte: " + if (sink?.isAuthorized() == true) "autorizado" else "não integrado"
+            "Transporte: " + (if (sink?.isAuthorized() == true) "autorizado" else "não integrado"),
+            "Volume e silenciamento dos participantes"
         )
         AlertDialog.Builder(activity).setTitle("Astra Host Voice").setItems(labels) { _, i ->
             when (i) {
@@ -108,6 +127,7 @@ internal class HostVoiceCapture(
                     val enabled = !prefs.getBoolean("enabled", false)
                     prefs.edit().putBoolean("enabled", enabled).apply()
                     button.visibility = if (enabled) View.VISIBLE else View.GONE
+                    if (!enabled) playback.close()
                 }
                 1 -> AlertDialog.Builder(activity).setTitle("Isolamento vocal")
                     .setSingleChoiceItems(arrayOf("Desligado", "Equilibrado", "Forte"), mode) { dialog, choice ->
@@ -121,8 +141,35 @@ internal class HostVoiceCapture(
                     }.show()
                 3 -> showDiagnostic()
                 4 -> toast("O envio só é permitido com um adaptador de sala autenticado.")
+                5 -> showParticipants()
             }
         }.setNegativeButton("Fechar", null).show()
+    }
+
+    private fun showParticipants() {
+        val users = playback.settings()
+        if (users.isEmpty()) { toast("Nenhum participante de voz autorizado."); return }
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 8) }
+        for (user in users) {
+            list.addView(TextView(activity).apply { text = user.name })
+            list.addView(SeekBar(activity).apply {
+                max = 100; progress = (user.volume * 100).toInt()
+                contentDescription = "Volume de " + user.name
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                        if (fromUser) playback.setVolume(user.id, value / 100f)
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) {}
+                })
+            })
+            list.addView(Switch(activity).apply {
+                text = "Silenciar"
+                isChecked = user.muted
+                setOnCheckedChangeListener { _, checked -> playback.setMuted(user.id, checked) }
+            })
+        }
+        AlertDialog.Builder(activity).setTitle("Participantes").setView(list).setPositiveButton("Fechar", null).show()
     }
 
     private fun showDiagnostic() {
@@ -300,10 +347,10 @@ internal class HostVoiceCapture(
         diagnosticView?.text = "Segure para testar o filtro"
     }
 
-    fun pause() { foreground = false; stop() }
+    fun pause() { foreground = false; stop(); playback.close() }
     fun resume() { if (!closed) foreground = true }
     fun focusLost() { stop() }
-    fun close() { closed = true; stop(); sink = null; diagnosticView = null }
+    fun close() { closed = true; stop(); playback.close(); sink = null; diagnosticView = null }
 }
 
 /**
