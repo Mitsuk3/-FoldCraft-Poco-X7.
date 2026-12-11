@@ -25,6 +25,8 @@ import android.widget.TextView
 import android.widget.Toast
 import com.tungsten.fcl.terracotta.Terracotta
 import com.tungsten.fcl.terracotta.TerracottaState
+import com.tungsten.fcl.terracotta.profile.ProfileKind
+import com.tungsten.fclcore.fakefx.beans.InvalidationListener
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
@@ -65,6 +67,10 @@ internal class HostVoiceCapture(
     private var epoch = 0
     @Volatile private var meterEpoch = 0
     private val stopLimit = Runnable { stop() }
+    @Volatile private var roomSnapshot: TerracottaState.Ready? = null
+    @Volatile private var roomPeers: Map<String, String> = emptyMap()
+    @Volatile private var authorizedPeers: Map<String, String> = emptyMap()
+    private val roomListener = InvalidationListener { main.post { refreshRoom() } }
 
     init {
         button.setOnTouchListener { v, e ->
@@ -76,27 +82,63 @@ internal class HostVoiceCapture(
             true
         }
         button.setOnClickListener {}
+        Terracotta.stateProperty().addListener(roomListener)
+        refreshRoom()
+    }
+
+    private fun refreshRoom() {
+        if (closed) return
+        val previous = roomSnapshot
+        val next = Terracotta.stateProperty().get()
+        val sameRoom = when {
+            previous == null || next == null -> false
+            next === previous -> true
+            else -> next.isForkOf(previous)
+        }
+        val profiles = when (next) {
+            is TerracottaState.HostOK -> next.profiles
+            is TerracottaState.GuestOK -> next.profiles
+            else -> emptyList()
+        }
+        roomSnapshot = next
+        roomPeers = profiles.filter { it.type != ProfileKind.LOCAL }
+            .mapNotNull { p ->
+                val id = p.machineID
+                if (id.isNullOrBlank()) null else id to (p.name ?: "Participante")
+            }.toMap()
+        if (!sameRoom || !roomReady()) {
+            if (sink != null) attachAuthorizedSink(null)
+            return
+        }
+        // A roster is a filter, not authentication. Never create a transport from it.
+        authorizedPeers = authorizedPeers.filterKeys { roomPeers.containsKey(it) }
+        if (authorizedPeers.isEmpty() && sink != null) attachAuthorizedSink(null)
+        else playback.setMembers(authorizedPeers)
     }
 
     /** Only call from a verified room adapter on the main thread. */
     fun attachAuthorizedSink(next: RoomAudioSink?) {
         stop()
         playback.close()
+        authorizedPeers = emptyMap()
         val previous = sink
-        sink = next
-        if (previous !== next && previous is AutoCloseable) runCatching { previous.close() }
+        val accepted = if (next != null && (!foreground || closed || !roomReady() || !prefs.getBoolean("enabled", false))) null else next
+        sink = accepted
+        if (next != null && accepted == null && next is AutoCloseable && next !== previous) runCatching { next.close() }
+        if (previous !== accepted && previous is AutoCloseable) runCatching { previous.close() }
     }
 
     /** Called only by the authenticated adapter, on the main thread. */
     fun setRoomMembers(members: Map<String, String>) {
         if (closed || !foreground || !prefs.getBoolean("enabled", false) || !roomReady() || sink?.isAuthorized() != true) return
-        playback.setMembers(members)
-        playback.start()
+        authorizedPeers = members.filterKeys { roomPeers.containsKey(it) }
+        playback.setMembers(authorizedPeers)
+        if (authorizedPeers.isNotEmpty()) playback.start()
     }
 
     /** Sender ID must come from authenticated transport, not the wire payload. */
     fun receiveOpus(sender: String, packet: ByteArray, size: Int) {
-        if (sink?.isAuthorized() == true) playback.offer(sender, packet, size)
+        if (authorizedPeers.containsKey(sender) && sink?.isAuthorized() == true) playback.offer(sender, packet, size)
     }
 
     fun microphoneBusy(): Boolean = worker != null || active.get()
@@ -209,7 +251,7 @@ internal class HostVoiceCapture(
     private var diagnosticView: Button? = null
 
     private fun roomReady(): Boolean {
-        val state = Terracotta.stateProperty().get()
+        val state = roomSnapshot
         return state is TerracottaState.HostOK || state is TerracottaState.GuestOK
     }
 
@@ -218,7 +260,7 @@ internal class HostVoiceCapture(
     @SuppressLint("MissingPermission")
     private fun start(test: Boolean) {
         if (!foreground || closed || microphoneBusy()) return
-        if (!test && (!prefs.getBoolean("enabled", false) || !roomReady() || sink?.isAuthorized() != true)) {
+        if (!test && (!prefs.getBoolean("enabled", false) || !roomReady() || authorizedPeers.isEmpty() || sink?.isAuthorized() != true)) {
             toast("Chat indisponível: conexão de voz da sala ainda não autorizada.")
             return
         }
@@ -355,7 +397,12 @@ internal class HostVoiceCapture(
     fun pause() { foreground = false; attachAuthorizedSink(null) }
     fun resume() { if (!closed) foreground = true }
     fun focusLost() { stop() }
-    fun close() { closed = true; attachAuthorizedSink(null); diagnosticView = null }
+    fun close() {
+        closed = true
+        Terracotta.stateProperty().removeListener(roomListener)
+        attachAuthorizedSink(null)
+        diagnosticView = null
+    }
 }
 
 /**
