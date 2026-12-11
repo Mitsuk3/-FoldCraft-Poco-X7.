@@ -66,6 +66,7 @@ class SplashActivity : FCLActivity() {
     private var layoutDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AstraLayout.enforceOrientation(this)
         super.onCreate(savedInstanceState)
         installSplashScreen()
         binding = ActivitySplashBinding.inflate(layoutInflater)
@@ -223,6 +224,16 @@ class SplashActivity : FCLActivity() {
             }
             .create()
         layoutDialog?.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AstraLayout.enforceOrientation(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) AstraLayout.enforceOrientation(this)
     }
 
     override fun onDestroy() {

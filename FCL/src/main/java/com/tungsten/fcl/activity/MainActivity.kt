@@ -149,6 +149,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     private var pendingOpenDownload = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
         super.onCreate(savedInstanceState)
         modpackHandled = savedInstanceState?.getBoolean("modpack_handled") ?: false
         instance = WeakReference(this)
@@ -162,11 +163,9 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
             ActivityMainBinding.bind(layoutInflater.inflate(R.layout.activity_main_jojo, null))
         } else ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        if (com.tungsten.fcl.ui.AstraLayout.isJojo(this)) {
-            binding.root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-                if (com.tungsten.fcl.ui.AstraLayout.needsLandscape(this, right - left, bottom - top)) {
-                    com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
-                }
+        binding.root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            if (com.tungsten.fcl.ui.AstraLayout.needsLandscape(this, right - left, bottom - top)) {
+                com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
             }
         }
         // 协议版本更新后，进程被回收再由系统直接恢复主界面时不会经过启动页：回到启动页重新确认

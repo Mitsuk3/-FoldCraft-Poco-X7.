@@ -64,8 +64,8 @@ public class LocaleUtils {
 
     private static Context updateResources(Context context, int lang) {
         Locale locale = getLocale(lang);
-        Configuration configuration = context.getResources().getConfiguration();
-        configuration.setLocale(locale);
+        // Override only language. Copying the full configuration pins orientation and window bounds.
+        Configuration configuration = new Configuration();
         configuration.setLocales(new LocaleList(locale));
         return context.createConfigurationContext(configuration);
     }

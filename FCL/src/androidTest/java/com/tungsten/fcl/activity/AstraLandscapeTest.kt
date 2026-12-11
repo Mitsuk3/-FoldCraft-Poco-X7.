@@ -17,11 +17,16 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AstraLandscapeTest {
     @Test
-    fun jojoRequestsLandscapeAndDisplaysWideWindow() {
+    fun jojoRequestsLandscapeAndDisplaysWideWindow() = verifyLandscape(true)
+
+    @Test
+    fun normalRequestsLandscapeAndDisplaysWideWindow() = verifyLandscape(false)
+
+    private fun verifyLandscape(jojo: Boolean) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val previous = AstraLayout.isJojo(context)
         try {
-            AstraLayout.setJojo(context, true)
+            AstraLayout.setJojo(context, jojo)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val deadline = SystemClock.uptimeMillis() + 10000
                 var ready = false
@@ -29,11 +34,11 @@ class AstraLandscapeTest {
                     scenario.onActivity { activity ->
                         val root = activity.binding.root
                         ready = root.width > root.height && root.height > 0 &&
-                            activity.findViewById<View>(R.id.astra_jojo_header) != null
+                            (!jojo || activity.findViewById<View>(R.id.astra_jojo_header) != null)
                     }
                     if (!ready) Thread.sleep(100)
                 }
-                assertTrue("JoJo window must be wider than tall", ready)
+                assertTrue("Launcher window must be wider than tall", ready)
                 scenario.onActivity { activity ->
                     assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
                         activity.requestedOrientation)
