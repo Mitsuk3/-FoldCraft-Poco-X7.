@@ -10,3 +10,10 @@ Este documento registra requisitos, não uma implementação.
 - Host Cloud persistente quando aplicável: áudio funciona entre participantes remanescentes autorizados; verificar o transporte real do host, sem inventar suporte.
 - Validar em dois aparelhos ARM64 em rede local, rede móvel e Cloud; medir latência, perda, FPS, RAM, bateria, reconexão, permissões, mute e cancelamento. Preservar todos os recursos anteriores.
 - Entrega: APK ARM64 compilado e assinado; distinguir build de validação real. Prioridade inicial: resolver build V1.0.
+
+## Filtro de isolamento vocal (requisito V1.1)
+
+- Processar áudio no dispositivo antes da transmissão: cancelamento de eco acústico com referência da reprodução, redução de ruído RNNoise (ARM64/NDK, sujeita a benchmark), detecção de atividade vocal (VAD), normalização suave de ganho e codificação Opus. Evitar aplicar supressores redundantes simultaneamente.
+- Priorizar fala inteligível, atenuando ventiladores, vento, trânsito, teclado, toques e áudio do jogo; silenciar frames sem fala com margem de início/fim para não cortar sílabas. Não prometer isolamento perfeito de outras pessoas falando ou ruídos sobrepostos à fala.
+- Oferecer níveis desligado, equilibrado (padrão) e forte; fallback para NoiseSuppressor/AcousticEchoCanceler do Android quando disponíveis, sinalizando a indisponibilidade de qualquer efeito. Nenhum processamento remoto de áudio para filtragem.
+- Ativar a cadeia somente durante push-to-talk; parar captura ao soltar ou perder foco, reutilizar buffers e evitar alocações por frame. Validar no Poco X7 com ventilador, som do Minecraft, música, conversas de fundo e voz baixa; medir inteligibilidade, latência adicional, CPU e bateria. Não declarar desempenho ou isolamento total antes dos testes.
