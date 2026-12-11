@@ -326,11 +326,11 @@ public final class PocoLobby {
             syncPack=button(room.owner?"Disponibilizar mods":"Sincronizar mods",this::syncPack);
             syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
             AstraLobbyPanel.add(root,button("Astra Host Voice",this::voiceOptions),a);
-            AstraLobbyPanel.add(root, button("Astra Friends", () -> AstraFriends.show(a, () -> copyCode.performClick())), a);
             AstraLobbyPanel.add(root, button("Friends Online", () -> AstraFriendsOnline.show(a, room.code, room.member)), a);
             ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
             copyCode=button("Copiar código",()->{
                 ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
+            AstraLobbyPanel.add(root, button("Astra Friends", () -> AstraFriends.show(a, () -> copyCode.performClick())), a);
         }
         void voiceOptions(){
             SharedPreferences prefs=a.getSharedPreferences("astra_host_voice_v1",Context.MODE_PRIVATE);
