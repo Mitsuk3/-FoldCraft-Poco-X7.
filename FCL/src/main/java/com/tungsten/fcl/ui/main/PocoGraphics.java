@@ -46,9 +46,13 @@ public final class PocoGraphics {
         }
         String[] choices = {"Mais FPS — 60 FPS, 60%, 4 chunks", "Estabilidade — 30 FPS, 70%, 6 chunks",
                 "Economia — 30 FPS, 55%, 4 chunks", "Proteção térmica automática", "Chunks em thread separada (Forge)",
-                "Carregamento prioritário — 30 FPS, 65% adaptável, 3 chunks", "JoJo Forge — 30 FPS, 60% adaptável, 3 chunks"};
+                "Carregamento prioritário — 30 FPS, 65% adaptável, 3 chunks", "JoJo Forge — 30 FPS, 60% adaptável, 3 chunks", "Astra Mod Doctor — verificar JARs"};
         new AlertDialog.Builder(context).setTitle("Desempenho — Poco X7")
                 .setItems(choices, (dialog, index) -> {
+                    if (index == 7) {
+                        AstraModDoctor.show(activity);
+                        return;
+                    }
                     if (index == 3) {
                         thermalDialog(activity);
                         return;

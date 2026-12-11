@@ -53,6 +53,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     private TextureView textureView;
     private AstraVoice astraVoice;
+    private com.tungsten.fcl.control.AstraGameTools astraTools;
 
     /** 游戏渲染用的 native Surface，保留引用供系统降档后重新发起刷新率投票 */
     @Nullable
@@ -133,6 +134,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         if (menuType == MenuType.GAME && menu instanceof GameMenu gameMenu) {
             astraVoice = new AstraVoice(this, gameMenu.getBaseLayout());
             astraVoice.install();
+            astraTools = new com.tungsten.fcl.control.AstraGameTools(this, gameMenu, textureView, this::applyMaxRefreshRatePolicy);
         }
 
         applyMaxRefreshRatePolicy();
@@ -414,6 +416,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
         if (menuType == MenuType.GAME) {
             ((GameMenu) menu).pocoFramePresented();
+            if (astraTools != null) astraTools.frame();
             ((GameMenu) menu).captureMagnifierFrame();
         }
         if (output == 1) {
@@ -427,6 +430,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onPause() {
+        if (astraTools != null) astraTools.pause();
         if (astraVoice != null) astraVoice.pause();
         if (menu != null) {
             menu.onPause();
@@ -439,6 +443,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onResume() {
+        if (astraTools != null) astraTools.resume();
         if (astraVoice != null) astraVoice.resume();
         if (menu != null) {
             menu.onResume();
@@ -531,6 +536,10 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
 
     @Override
     protected void onDestroy() {
+        if (astraTools != null) {
+            astraTools.close();
+            astraTools = null;
+        }
         if (astraVoice != null) {
             astraVoice.close();
             astraVoice = null;

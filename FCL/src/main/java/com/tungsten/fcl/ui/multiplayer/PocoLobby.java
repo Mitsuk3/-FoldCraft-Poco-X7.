@@ -315,6 +315,7 @@ public final class PocoLobby {
             syncPack=button(room.owner?"Disponibilizar mods":"Sincronizar mods",this::syncPack);
             syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
             AstraLobbyPanel.add(root,button("Astra Host Voice",this::voiceOptions),a);
+            AstraLobbyPanel.add(root, button("Astra Friends", () -> AstraFriends.show(a, () -> copyCode.performClick())), a);
             ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
             copyCode=button("Copiar código",()->{
                 ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
@@ -383,6 +384,15 @@ public final class PocoLobby {
                 row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
                 if(room.owner&&!p.optBoolean("owner")&&!p.optBoolean("approved")){
                     String id=p.optString("id");row.addView(button("Aceitar",()->change("approve",obj("id",id,"allow",true))));row.addView(button("Recusar",()->change("approve",obj("id",id,"allow",false))));
+                }
+                String nick = p.optString("nick");
+                if (p.optBoolean("approved") && !p.optString("id").equals(room.id) && nick.matches("[A-Za-z0-9_]{1,16}")) {
+                    Button favorite = button(AstraFriends.contains(a, nick) ? "★" : "☆", () -> {
+                        AstraFriends.toggle(a, nick);
+                        render(v);
+                    });
+                    favorite.setContentDescription("Favorito local: " + nick);
+                    row.addView(favorite);
                 }
                 AstraLobbyPanel.player(a,row);AstraLobbyPanel.add(players,row,a);
             }

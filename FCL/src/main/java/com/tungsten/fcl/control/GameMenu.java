@@ -1086,6 +1086,21 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         }
     };
 
+    public void setAstraAdaptation(boolean adaptive, boolean thermal) {
+        menuSetting.setPocoAdaptive(adaptive);
+        menuSetting.setPocoThermal(thermal);
+        if (!adaptive) pocoFrames.pause();
+        if (!thermal) pocoThermal.pauseObservation();
+        if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
+                && fclBridge.getSurfaceTexture() != null) refreshWindowsSize(menuSetting.getWindowScale());
+        startPocoThermal();
+    }
+
+    public void setAstraRefresh(boolean enabled, Runnable apply) {
+        menuSetting.setRequestMaxRefreshRate(enabled);
+        apply.run();
+    }
+
     private void startPocoThermal() {
         pocoHandler.removeCallbacks(pocoThermalCheck);
         if (pocoForeground && !isSimulated() && graphicOutput && menuSetting != null
