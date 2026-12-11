@@ -60,7 +60,7 @@ jobs:
           path: FCL/build/outputs/apk/*/*
         #  retention-days: 1
 
-      - name: Publish Poco ARM64 update
+      - name: Publish verified Astra ARM64 update
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/poco-sync-prebuild' && matrix.arch == 'arm64'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,14 +69,33 @@ jobs:
           set -euo pipefail
           version=$(awk '$1 == "versionName" && $2 == "=" {gsub(/"/,"",$3); print $3; exit}' FCL/build.gradle.kts)
           code=$(awk '$1 == "versionCode" && $2 == "=" {print $3; exit}' FCL/build.gradle.kts)
-          test -n "$version" && test -n "$code"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ && "$code" =~ ^[0-9]+$ ]]
           tag="poco-v$version"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo 'Version already published; increment versionCode and versionName for a new release.'
-            exit 0
+            echo "Release already exists; refusing to overwrite."
+            exit 1
           fi
           mapfile -t apks < <(find FCL/build/outputs/apk -type f -name '*arm64-v8a.apk')
           test "${#apks[@]}" -eq 1
           apk="fold-craft-poco-$code-arm64-v8a.apk"
           cp "${apks[0]}" "$apk"
-          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Fold Craft Poco X7 V$version" --notes-file "docs/POCO-PERFORMANCE-V${version#0.}.md"
+          unzip -t "$apk" >/dev/null
+          unzip -Z1 "$apk" > apk-files.txt
+          grep -Fx 'lib/arm64-v8a/libastra_rnnoise.so' apk-files.txt
+          grep -Fx 'lib/arm64-v8a/libastra_opus.so' apk-files.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$aapt" dump badging "$apk" > astra-badging.txt
+          grep -F "package: name='com.tungsten.fcl.debug' versionCode='$code' versionName='$version'" astra-badging.txt
+          grep -Fx "application-label:'Astra Launcher'" astra-badging.txt
+          "$signer" verify --print-certs "$apk" > new-signing.txt
+          gh release download poco-v0.27 --pattern 'fold-craft-poco-1366-arm64-v8a.apk' --output prior.apk
+          "$signer" verify --print-certs prior.apk > old-signing.txt
+          grep 'certificate SHA-256 digest:' old-signing.txt | sort > old-certs.txt
+          grep 'certificate SHA-256 digest:' new-signing.txt | sort > new-certs.txt
+          test -s new-certs.txt && diff -u old-certs.txt new-certs.txt
+          "$aapt" dump badging prior.apk > old-badging.txt
+          grep -F "package: name='com.tungsten.fcl.debug' versionCode='1366'" old-badging.txt
+          sha256sum "$apk"
+          gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Astra Launcher V$version" --notes-file "docs/POCO-PERFORMANCE-V${version#0.}.md"
+          gh release view "$tag" --json tagName,url,assets
