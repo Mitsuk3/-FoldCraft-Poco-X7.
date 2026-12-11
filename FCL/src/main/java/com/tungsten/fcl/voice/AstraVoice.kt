@@ -1,0 +1,422 @@
+package com.tungsten.fcl.voice
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Base64
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.RelativeLayout
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+
+/**
+ * Session-scoped speech service. Only physical/touch input can activate the microphone.
+ * The game JVM receives a random capability via its environment, not a public endpoint.
+ */
+class AstraVoice(private val activity: Activity, private val root: RelativeLayout) {
+    private val main = Handler(Looper.getMainLooper())
+    private val prefs = activity.getSharedPreferences("astra_voice_v1", Activity.MODE_PRIVATE)
+    private val locale = Locale.forLanguageTag("pt-BR")
+    private val token = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        .let { Base64.encodeToString(it, Base64.NO_WRAP or Base64.URL_SAFE) }
+    private val panel = LinearLayout(activity)
+    private val mic = Button(activity)
+    private val settings = Button(activity)
+    private var server: ServerSocket? = null
+    @Volatile private var client: Socket? = null
+    @Volatile private var closed = false
+    private var foreground = true
+    private var recognizer: SpeechRecognizer? = null
+    private var held = false
+    private var pending: String? = null
+    private var state = "idle"
+    private var sequence = 0L
+    private var lastText = ""
+    private var lastError = ""
+    private var generation = 0
+    private var tts: TextToSpeech? = null
+    private var ttsState = "idle"
+    private var jobId = ""
+    private var jobState = "idle"
+    private var jobError = ""
+    private var audio: File? = null
+    private var jobTimeout: Runnable? = null
+
+    fun install() {
+        panel.orientation = LinearLayout.HORIZONTAL
+        mic.text = "MIC"
+        mic.contentDescription = "Segure para falar"
+        settings.text = "⚙"
+        settings.contentDescription = "Configurações de voz"
+        panel.addView(mic, LinearLayout.LayoutParams(dp(72), dp(48)))
+        panel.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(panel)
+        position()
+        mic.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { v.isPressed = true; press() }
+                MotionEvent.ACTION_UP -> { v.isPressed = false; release(); v.performClick() }
+                MotionEvent.ACTION_CANCEL -> { v.isPressed = false; cancel() }
+            }
+            true
+        }
+        mic.setOnClickListener { /* Accessibility click does not start recording. */ }
+        settings.setOnClickListener { configure() }
+        try {
+            val listener = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+            server = listener
+            Thread({ serve(listener) }, "AstraVoice-IPC").apply { isDaemon = true; start() }
+        } catch (_: Exception) {
+            lastError = "ipc_unavailable"
+        }
+    }
+
+    fun port(): String = server?.localPort?.toString() ?: ""
+    fun capability(): String = if (server == null) "" else token
+    private fun dp(n: Int) = (n * activity.resources.displayMetrics.density + 0.5f).toInt()
+    private fun key() = prefs.getInt("key", KeyEvent.KEYCODE_F9)
+    private fun network() = prefs.getBoolean("network", false)
+
+    private fun position() {
+        val p = RelativeLayout.LayoutParams(-2, -2)
+        val place = prefs.getInt("position", 0)
+        p.addRule(if (place < 2) RelativeLayout.ALIGN_PARENT_TOP else RelativeLayout.ALIGN_PARENT_BOTTOM)
+        p.addRule(if (place % 2 == 0) RelativeLayout.ALIGN_PARENT_RIGHT else RelativeLayout.ALIGN_PARENT_LEFT)
+        p.setMargins(dp(8), dp(8), dp(8), dp(8))
+        panel.layoutParams = p
+        mic.visibility = if (prefs.getBoolean("touch", true)) View.VISIBLE else View.GONE
+    }
+
+    private fun configure() {
+        cancel()
+        val labels = arrayOf("Tecla: " + KeyEvent.keyCodeToString(key()), "Posição do botão",
+            "Botão touch: " + if (prefs.getBoolean("touch", true)) "visível" else "oculto",
+            "Rede para voz: " + if (network()) "permitida" else "desativada")
+        AlertDialog.Builder(activity).setTitle("Astra Voice • Português (Brasil)")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> AlertDialog.Builder(activity).setTitle("Tecla de voz (segurar)")
+                        .setItems(arrayOf("F8", "F9", "F10", "V", "B", "Desativar")) { _, i ->
+                            prefs.edit().putInt("key", intArrayOf(KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9,
+                                KeyEvent.KEYCODE_F10, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_B, -1)[i]).apply()
+                        }.show()
+                    1 -> AlertDialog.Builder(activity).setTitle("Posição")
+                        .setItems(arrayOf("Superior direita", "Superior esquerda", "Inferior direita", "Inferior esquerda")) { _, i ->
+                            prefs.edit().putInt("position", i).apply(); position()
+                        }.show()
+                    2 -> { prefs.edit().putBoolean("touch", !prefs.getBoolean("touch", true)).apply(); position() }
+                    3 -> if (network()) {
+                        prefs.edit().putBoolean("network", false).apply()
+                        stopTts("network_disabled")
+                    } else {
+                        AlertDialog.Builder(activity).setTitle("Permitir processamento pela rede?")
+                            .setMessage("O serviço de voz do Android poderá enviar áudio ou texto ao seu provedor. O launcher não mantém gravações.")
+                            .setNegativeButton("Cancelar", null)
+                            .setPositiveButton("Permitir") { _, _ -> prefs.edit().putBoolean("network", true).apply() }.show()
+                    }
+                }
+            }.setNegativeButton("Fechar", null).show()
+    }
+
+    fun keyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != key() || !foreground || closed) return false
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) press()
+            KeyEvent.ACTION_UP -> if (event.isCanceled) cancel() else release()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun showState(value: String) {
+        state = value
+        mic.text = when (value) { "listening" -> "OUVINDO"; "processing" -> "..."; else -> "MIC" }
+    }
+
+    private fun press() {
+        if (!foreground || closed || held || recognizer != null) return
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4921)
+            Toast.makeText(activity, "Permita o microfone e pressione novamente.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val offline = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)
+        if (!offline && (!network() || !SpeechRecognizer.isRecognitionAvailable(activity))) {
+            lastError = "offline_unavailable"
+            Toast.makeText(activity, "Reconhecimento offline indisponível. Confira o serviço de voz do Android.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val g = ++generation
+        held = true
+        pending = null
+        lastError = ""
+        showState("listening")
+        try {
+            val r = if (offline) SpeechRecognizer.createOnDeviceSpeechRecognizer(activity)
+                else SpeechRecognizer.createSpeechRecognizer(activity)
+            recognizer = r
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onError(error: Int) {
+                    if (g != generation) return
+                    lastError = "stt_" + error
+                    endRecognizer()
+                    if (!held) showState("idle")
+                }
+                override fun onResults(results: Bundle?) {
+                    if (g != generation) return
+                    pending = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    endRecognizer()
+                    if (!held) publish()
+                }
+            })
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            })
+            // Prevent stuck touch/key events from keeping the microphone active.
+            main.postDelayed({ if (generation == g && held) release() }, 15000)
+        } catch (_: Exception) {
+            lastError = "stt_start_failed"
+            cancel()
+        }
+    }
+
+    private fun release() {
+        if (!held) return
+        held = false
+        if (recognizer == null) { publish(); return }
+        showState("processing")
+        val g = generation
+        try { recognizer?.stopListening() } catch (_: Exception) { cancel() }
+        main.postDelayed({
+            if (g == generation && recognizer != null) { lastError = "stt_timeout"; cancel() }
+        }, 8000)
+    }
+
+    private fun publish() {
+        pending?.takeIf { it.isNotBlank() }?.let { lastText = it.take(8192); sequence++ }
+        pending = null
+        showState("idle")
+    }
+
+    private fun endRecognizer() {
+        val r = recognizer
+        recognizer = null
+        try { r?.destroy() } catch (_: Exception) {}
+    }
+
+    private fun cancel() {
+        generation++
+        held = false
+        pending = null
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        endRecognizer()
+        showState("idle")
+    }
+
+    fun pause() {
+        foreground = false
+        cancel()
+        stopTts("paused")
+    }
+
+    fun resume() { if (!closed) foreground = true }
+    fun focusLost() { cancel() }
+
+    private fun ensureTts() {
+        if (tts != null || closed) return
+        ttsState = "initializing"
+        tts = TextToSpeech(activity.applicationContext) { status ->
+            main.post {
+                if (closed || tts == null) return@post
+                ttsState = if (status == TextToSpeech.SUCCESS) "ready" else "unavailable"
+                if (ttsState == "ready") {
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) { main.post { finishJob(utteranceId, "") } }
+                        @Deprecated("Android callback")
+                        override fun onError(utteranceId: String?) { main.post { finishJob(utteranceId, "tts_failed") } }
+                    })
+                }
+            }
+        }
+    }
+
+    private fun finishJob(id: String?, error: String) {
+        if (id != jobId || jobState != "pending") return
+        jobTimeout?.let { main.removeCallbacks(it) }
+        jobTimeout = null
+        val f = audio
+        jobError = if (error.isNotEmpty()) error else if (f == null || f.length() !in 44L..2097152L) "invalid_audio_size" else ""
+        jobState = if (jobError.isEmpty()) "ready" else "error"
+        if (jobState == "error") { f?.delete(); audio = null }
+    }
+
+    private fun stopTts(reason: String) {
+        if (jobState == "pending") {
+            tts?.stop()
+            finishJob(jobId, reason)
+        }
+    }
+
+    private fun response(vararg pairs: Pair<String, Any?>): JSONObject = JSONObject().apply {
+        pairs.forEach { put(it.first, it.second ?: JSONObject.NULL) }
+    }
+
+    private fun error(code: String) = response("ok" to false, "error" to code)
+
+    private fun handle(q: JSONObject): JSONObject {
+        if (closed) return error("closed")
+        return when (q.optString("op")) {
+            "status" -> response("ok" to true, "version" to 1, "state" to state, "sequence" to sequence,
+                "language" to "pt-BR", "offlineAvailable" to (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)),
+                "networkAllowed" to network(), "tts" to ttsState, "error" to lastError)
+            "latest" -> response("ok" to true, "sequence" to sequence, "text" to lastText, "state" to state, "error" to lastError)
+            "voices" -> {
+                if (!foreground) return error("not_foreground")
+                ensureTts()
+                if (ttsState != "ready") return error("tts_" + ttsState)
+                val voices = JSONArray()
+                tts?.voices?.filter { it.locale.language == "pt" && it.locale.country == "BR" && (network() || !it.isNetworkConnectionRequired) }
+                    ?.sortedBy { it.name }?.take(100)?.forEach {
+                        voices.put(response("id" to it.name, "locale" to it.locale.toLanguageTag(), "network" to it.isNetworkConnectionRequired))
+                    }
+                response("ok" to true, "voices" to voices)
+            }
+            "synthesize" -> {
+                if (!foreground) return error("not_foreground")
+                ensureTts()
+                val engine = tts ?: return error("tts_unavailable")
+                if (ttsState != "ready") return error("tts_" + ttsState)
+                if (jobState == "pending") return error("tts_busy")
+                val text = q.optString("text")
+                if (text.isBlank() || text.length > 400) return error("text_length")
+                val rate = q.optDouble("rate", 1.0)
+                val pitch = q.optDouble("pitch", 1.0)
+                if (rate !in 0.5..2.0 || pitch !in 0.5..2.0) return error("rate_or_pitch")
+                val voices = engine.voices?.filter { it.locale.language == "pt" && it.locale.country == "BR" && (network() || !it.isNetworkConnectionRequired) } ?: emptyList()
+                val requested = q.optString("voice")
+                val voice = if (requested.isEmpty()) voices.sortedBy { it.name }.firstOrNull()
+                    else voices.firstOrNull { it.name == requested }
+                if (voice == null) return error("voice_unavailable")
+                if (engine.setVoice(voice) != TextToSpeech.SUCCESS || engine.setSpeechRate(rate.toFloat()) != TextToSpeech.SUCCESS ||
+                    engine.setPitch(pitch.toFloat()) != TextToSpeech.SUCCESS) return error("tts_configuration")
+                audio?.delete()
+                val id = UUID.randomUUID().toString()
+                val file = File.createTempFile("astra-voice-", ".wav", activity.cacheDir)
+                audio = file
+                jobId = id
+                jobState = "pending"
+                jobError = ""
+                if (engine.synthesizeToFile(text, Bundle(), file, id) != TextToSpeech.SUCCESS) {
+                    finishJob(id, "tts_enqueue_failed")
+                    return error(jobError)
+                }
+                val timeout = Runnable { if (jobId == id && jobState == "pending") stopTts("tts_timeout") }
+                jobTimeout = timeout
+                main.postDelayed(timeout, 20000)
+                response("ok" to true, "id" to id, "state" to jobState)
+            }
+            "audio" -> {
+                if (q.optString("id") != jobId || jobId.isEmpty()) return error("unknown_job")
+                // Only the socket worker reads the file; avoid disk I/O on the render/UI thread.
+                response("ok" to true, "state" to jobState, "error" to jobError)
+            }
+            else -> error("unknown_operation")
+        }
+    }
+
+    private fun serve(listener: ServerSocket) {
+        while (!closed) {
+            try {
+                listener.accept().use { socket ->
+                    client = socket
+                    socket.soTimeout = 2000
+                    val input = DataInputStream(socket.getInputStream())
+                    val size = input.readInt()
+                    if (size !in 1..16384) return@use
+                    val bytes = ByteArray(size)
+                    input.readFully(bytes)
+                    val q = JSONObject(String(bytes, Charsets.UTF_8))
+                    if (!MessageDigest.isEqual(q.optString("token").toByteArray(Charsets.UTF_8), token.toByteArray(Charsets.UTF_8))) return@use
+                    val task = FutureTask { handle(q) }
+                    main.post(task)
+                    val result = try { task.get(3, TimeUnit.SECONDS) } catch (_: Exception) { task.cancel(false); error("ipc_timeout") }
+                    if (q.optString("op") == "audio" && result.optString("state") == "ready") {
+                        // Snapshot the file on the UI thread, then read on this worker.
+                        val getFile = FutureTask { if (jobId == q.optString("id") && jobState == "ready") audio else null }
+                        main.post(getFile)
+                        val file = getFile.get(2, TimeUnit.SECONDS)
+                        if (file == null || file.length() !in 44L..2097152L) {
+                            result.put("ok", false).put("error", "audio_unavailable")
+                        } else {
+                            val wav = file.readBytes()
+                            if (wav.size !in 44..2097152 || String(wav, 0, 4, Charsets.US_ASCII) != "RIFF" ||
+                                String(wav, 8, 4, Charsets.US_ASCII) != "WAVE") {
+                                result.put("ok", false).put("error", "unsupported_audio_format")
+                            } else {
+                                result.put("format", "wav").put("data", Base64.encodeToString(wav, Base64.NO_WRAP))
+                            }
+                        }
+                    }
+                    val out = DataOutputStream(socket.getOutputStream())
+                    val data = result.toString().toByteArray(Charsets.UTF_8)
+                    out.writeInt(data.size); out.write(data); out.flush()
+                }
+            } catch (_: Exception) {
+                // Malformed requests, timeouts and disconnected clients do not stop the session.
+            } finally { client = null }
+        }
+    }
+
+    fun close() {
+        closed = true
+        cancel()
+        try { server?.close() } catch (_: Exception) {}
+        try { client?.close() } catch (_: Exception) {}
+        stopTts("closed")
+        tts?.shutdown()
+        tts = null
+        audio?.delete()
+        audio = null
+        root.removeView(panel)
+    }
+}
