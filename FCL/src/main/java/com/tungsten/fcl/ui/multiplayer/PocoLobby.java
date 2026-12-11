@@ -195,7 +195,9 @@ public final class PocoLobby {
             if(!code.matches("[0-9]{5}")||!member.matches("[0-9a-f]{48}")){
                 message(a,"O serviço não retornou um código de sala válido.");return;
                 }
-            Room r=new Room(code,member,v.optString("id"),owner);remember(a,r);new Screen(a,r).show();
+            Room r=new Room(code,member,v.optString("id"),owner);remember(a,r);
+            if (!owner) prefs(a).edit().putString("modsConsentMember", member).apply();
+            new Screen(a,r).show();
             if(owner&&sharePack)PocoLobbyPack.publish(a,r.code,r.member);},false);
     }
     public static void resumeOrCreate(Context c){
@@ -413,6 +415,16 @@ public final class PocoLobby {
         }
         void syncGuestMods() {
             if (stopped || inGame || room.owner || last == null || !last.optBoolean("approved") || !last.optBoolean("packAvailable")) return;
+            if (!room.member.equals(prefs(a).getString("modsConsentMember", ""))) {
+                new AlertDialog.Builder(a).setTitle("Sincronizar mods desta sala?")
+                    .setMessage("Baixe somente de um anfitrião de confiança. JARs diferentes serão guardados em backup. Minecraft, Forge e mundos permanecem como estão.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Autorizar", (d,w) -> {
+                        prefs(a).edit().putString("modsConsentMember", room.member).apply();
+                        syncGuestMods();
+                    }).show();
+                return;
+            }
             modsSynced = false;
             action.setEnabled(false);
             ready.setEnabled(false);
