@@ -40,7 +40,7 @@ export class LobbyDirectory {
     const p=player(b,true);let code;
     for(let i=0;i<30;i++){const c=String(crypto.getRandomValues(new Uint32Array(1))[0]%100000).padStart(5,"0");if(!this.sql.exec("SELECT code FROM rooms WHERE code=?",c).toArray().length){code=c;break}}
     if(!code)return json({error:"capacity"},503);
-    const r={code,name:b.name,mode:b.mode,players:[p],target:"",phase:"lobby"};
+    const r={code,name:b.name,mode:b.mode,players:[p],target:"",phase:"lobby",instance:token()};
     this.save(r,now);return json({code,member:p.key,id:p.id});
    }
    if(!validCode(b.code))return json({error:"code"},400);
@@ -57,7 +57,30 @@ export class LobbyDirectory {
    p.last=now;
    r.players=r.players.filter(q=>q.owner||q.id===p.id||now-q.last<300000);
    if(op.startsWith("pack-")){if(!p.approved)return json({error:"pending"},403);this.save(r,now);return this.pack(op,b,r,p,now);}
-   if(op==="approve"){
+   if(op==="migration-offer"){
+    if(!p.owner||r.mode!=="cloud"||r.phase!=="world")return json({error:"auth"},403);
+    const q=r.players.find(q=>q.id===b.id&&!q.owner&&q.approved&&now-q.last<90000);
+    if(!q)return json({error:"candidate"},409);
+    r.migration={from:p.id,to:q.id,expires:now+120000};
+   }else if(op==="migration-accept"){
+    const offer=r.migration;
+    if(r.mode!=="cloud"||!p.approved||!offer||offer.to!==p.id||offer.expires<now)return json({error:"offer"},403);
+    const old=r.players.find(q=>q.id===offer.from&&q.owner);
+    if(!old)return json({error:"owner"},409);
+    // Ownership of lobby only; keep dedicated server address and complete mod package.
+    // Incomplete uploads are discarded rather than reassigned.
+    this.ctx.storage.transactionSync(()=>{
+     this.sql.exec("DELETE FROM packs WHERE code=? AND complete=0",r.code);
+     this.sql.exec("DELETE FROM pack_chunks WHERE code=? AND NOT EXISTS (SELECT 1 FROM packs WHERE packs.code=pack_chunks.code AND packs.generation=pack_chunks.generation)",r.code);
+     this.sql.exec("UPDATE packs SET owner=? WHERE code=? AND owner=? AND complete=1",p.id,r.code,old.id);
+     r.instance ||= old.id;
+     old.owner=false;p.owner=true;delete r.migration;
+     this.save(r,now);
+    });
+   }else if(op==="migration-cancel"){
+    if(!r.migration||(r.migration.from!==p.id&&r.migration.to!==p.id))return json({error:"offer"},403);
+    delete r.migration;
+   }else if(op==="approve"){
     if(!p.owner)return json({error:"auth"},403);
     const q=r.players.find(q=>q.id===b.id&&!q.owner);
     if(!q)return json({error:"player"},404);
@@ -76,7 +99,7 @@ export class LobbyDirectory {
    }else if(op!=="state")return json({error:"route"},404);
    this.save(r,now);
    if(!p.approved)return json({approved:false,phase:"pending"});
-   return json({approved:true,owner:p.owner,code:r.code,name:r.name,mode:r.mode,phase:r.phase,target:r.target,
+   return json({approved:true,owner:p.owner,selfId:p.id,ownerId:r.players.find(q=>q.owner).id,migration:r.migration&&r.migration.expires>now&&(r.migration.to===p.id||r.migration.from===p.id)?r.migration:null,code:r.code,name:r.name,mode:r.mode,phase:r.phase,target:r.target,
      packAvailable:!!this.sql.exec("SELECT code FROM packs WHERE code=? AND owner=? AND complete=1 AND expires>?",r.code,r.players.find(q=>q.owner).id,now).toArray().length,expiresAt:now+(r.mode==="cloud"?(r.phase==="world"?1209600000:259200000):(r.phase==="world"?86400000:43200000)),players:r.players.filter(q=>q.approved||p.owner).map(publicPlayer)});
   }catch{return json({error:"invalid"},400)}
  }
@@ -86,7 +109,7 @@ export class LobbyDirectory {
   if(!validCode(code)||!validToken(member))return json({error:"auth"},401);
   const r=this.voiceRoom(code),p=r?.players.find(p=>p.key===member&&p.approved);
   if(!p)return json({error:"auth"},403);
-  const owner=r.players.find(p=>p.owner)?.id;if(!owner)return json({error:"room"},403);
+  const owner=r.instance||r.players.find(p=>p.owner)?.id;if(!owner)return json({error:"room"},403);
   for(const ws of this.ctx.getWebSockets("v"+code)){
    const a=ws.deserializeAttachment();if(a?.id===p.id){try{ws.close(1008,"replaced")}catch{}}
   }
@@ -100,7 +123,7 @@ export class LobbyDirectory {
   return row&&row.expires>Date.now()?JSON.parse(row.data):null;
  }
  voiceSockets(r){
-  const owner=r.players.find(p=>p.owner)?.id,out=[];
+  const owner=r.instance||r.players.find(p=>p.owner)?.id,out=[];
   for(const ws of this.ctx.getWebSockets("v"+r.code)){
    const a=ws.deserializeAttachment(),p=r.players.find(p=>p.id===a?.id&&p.approved);
    if(!p||a.owner!==owner||Date.now()-p.last>300000){try{ws.close(1008,"membership ended")}catch{};continue}
@@ -123,7 +146,7 @@ export class LobbyDirectory {
  webSocketMessage(ws,msg){
   const a=ws.deserializeAttachment();if(!a||!validCode(a.code)||!validToken(a.id)){ws.close(1008,"auth");return}
   const r=this.voiceRoom(a.code),p=r?.players.find(p=>p.id===a.id&&p.approved);
-  if(!p||r.players.find(p=>p.owner)?.id!==a.owner||Date.now()-p.last>300000){ws.close(1008,"membership ended");return}
+  if(!p||(r.instance||r.players.find(p=>p.owner)?.id)!==a.owner||Date.now()-p.last>300000){ws.close(1008,"membership ended");return}
   this.voiceRates??=new WeakMap();
   const now=Date.now();let rate=this.voiceRates.get(ws);
   if(!rate||now-rate.t>=1000){rate={t:now,n:0};this.voiceRates.set(ws,rate)}
@@ -169,7 +192,7 @@ export default {async fetch(req,env){
   return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(req);
  }
  if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:1,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
- if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
+ if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
  const limit=u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?220000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
  const reader=req.body?.getReader();if(!reader)return json({error:"body"},400);
  let size=0,parts=[];while(true){let {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return json({error:"size"},413)}parts.push(value)}

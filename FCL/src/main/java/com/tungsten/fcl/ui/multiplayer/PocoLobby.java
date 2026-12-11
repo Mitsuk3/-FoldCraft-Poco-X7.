@@ -303,7 +303,7 @@ public final class PocoLobby {
         },failures==0?30000:retryDelay(failures-1));
     }
     private static final class Screen {
-        final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack,copyCode;AlertDialog dialog;
+        final Activity a;Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack,copyCode;AlertDialog dialog;
         JSONObject last;boolean busy;boolean stopped;boolean autoAttempted;boolean modsSynced;String mode="";
         final Runnable tick=this::refresh;
         Screen(Activity a,Room r){
@@ -369,6 +369,22 @@ public final class PocoLobby {
             if(!v.optBoolean("approved")){
                 status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);syncPack.setEnabled(false);return;
                 }
+            boolean serverOwner = v.optBoolean("owner");
+            String selfId = v.optString("selfId", room.id);
+            if (serverOwner != room.owner || !selfId.equals(room.id)) {
+                room = new Room(room.code, room.member, selfId, serverOwner);
+                if (!inGame) remember(a, room);
+            }
+            String ownerId = v.optString("ownerId");
+            if (!ownerId.isEmpty() && !room.owner) {
+                String previous = prefs(a).getString("modsConsentOwner", "");
+                if (!previous.isEmpty() && !previous.equals(ownerId)) {
+                    prefs(a).edit().remove("modsConsentMember").apply();
+                    modsSynced = false;
+                    autoAttempted = false;
+                }
+                prefs(a).edit().putString("modsConsentOwner", ownerId).apply();
+            }
             mode=v.optString("mode");
             title.setText(v.optString("name")+"  •  "+room.code);
             long expiry=v.optLong("expiresAt",0);
@@ -400,6 +416,24 @@ public final class PocoLobby {
                 players.addView(button("Gerenciar servidor",()->PocoCloudHost.show(a)));
                 players.addView(button("Publicar IP do servidor",this::publishAddress));
             }
+            if ("cloud".equals(mode)) {
+                JSONObject migration = v.optJSONObject("migration");
+                if (migration != null && !room.owner && room.id.equals(migration.optString("to"))) {
+                    players.addView(button("Aceitar administração da sala", () -> new AlertDialog.Builder(a)
+                            .setTitle("Aceitar Host Migration?")
+                            .setMessage("Você administrará a sala, não a conta Cloud nem o servidor físico. O mundo permanece no servidor dedicado.")
+                            .setPositiveButton("Aceitar", (d,w) -> change("migration-accept", obj()))
+                            .setNegativeButton("Cancelar", null).show()));
+                }
+                if (room.owner && "world".equals(v.optString("phase"))) {
+                    if (migration != null) players.addView(button("Cancelar transferência", () -> change("migration-cancel", obj())));
+                    else players.addView(button("Host Migration — transferir sala", () -> migrationOffer(v)));
+                }
+            } else if (room.owner) {
+                players.addView(button("Host Migration P2P", () -> new AlertDialog.Builder(a)
+                        .setMessage("A transferência do mundo LAN ainda não está disponível. Salve e feche o mundo antes de transferir uma cópia manualmente.")
+                        .setPositiveButton("OK", null).show()));
+            }
             action.setText(room.owner&&"p2p".equals(mode)?"Abrir mundo LAN":"Entrar no mundo");
             boolean available = v.optBoolean("packAvailable");
             if (!available) modsSynced = false;
@@ -412,6 +446,29 @@ public final class PocoLobby {
                 autoAttempted = true;
                 syncGuestMods();
             }
+        }
+        void migrationOffer(JSONObject state) {
+            JSONArray list = state.optJSONArray("players");
+            java.util.ArrayList<String> names = new java.util.ArrayList<>();
+            java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+            if (list != null) {
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject p = list.optJSONObject(i);
+                    if (p != null && p.optBoolean("approved") && p.optBoolean("online") && !p.optBoolean("owner")) {
+                        names.add(p.optString("nick"));
+                        ids.add(p.optString("id"));
+                    }
+                }
+            }
+            if (ids.isEmpty()) {
+                message(a, "Nenhum convidado aprovado e online.");
+                return;
+            }
+            new AlertDialog.Builder(a).setTitle("Escolher novo administrador da sala")
+                    .setItems(names.toArray(new String[0]), (d,i) -> new AlertDialog.Builder(a)
+                            .setMessage("Oferecer administração a " + names.get(i) + "? O servidor dedicado continuará no mesmo endereço. O convidado precisa aceitar.")
+                            .setPositiveButton("Oferecer", (x,w) -> change("migration-offer", obj("id", ids.get(i))))
+                            .setNegativeButton("Cancelar", null).show()).show();
         }
         void syncPack(){
             if(last==null||!last.optBoolean("approved")||inGame)return;

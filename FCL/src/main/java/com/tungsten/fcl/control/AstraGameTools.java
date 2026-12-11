@@ -38,6 +38,9 @@ public final class AstraGameTools implements AutoCloseable {
     private int frames;
     private long sampleAt, captureAt;
     private double fps;
+    private long lastFrame, cpuAt, cpuWall;
+    private double worstFrameMs, lastWorstMs, cpuPercent = -1;
+    private int slowFrames, lastSlowFrames;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!foreground) return;
@@ -47,6 +50,14 @@ public final class AstraGameTools implements AutoCloseable {
                 fps = frames * 1000.0 / dt;
                 sampled = true;
             }
+            lastWorstMs = worstFrameMs;
+            lastSlowFrames = slowFrames;
+            worstFrameMs = 0;
+            slowFrames = 0;
+            long cpu = android.os.Process.getElapsedCpuTime();
+            if (cpuWall > 0 && now > cpuWall && cpu >= cpuAt) cpuPercent = 100.0 * (cpu - cpuAt) / (now - cpuWall);
+            cpuAt = cpu;
+            cpuWall = now;
             frames = 0;
             sampleAt = now;
             if (showing) monitor.setText(metrics());
@@ -91,11 +102,24 @@ public final class AstraGameTools implements AutoCloseable {
         return Math.round(n * activity.getResources().getDisplayMetrics().density);
     }
     public void frame() {
-        if (foreground) frames++;
+        if (!foreground) return;
+        frames++;
+        long now = SystemClock.elapsedRealtimeNanos();
+        if (lastFrame > 0 && now > lastFrame) {
+            double ms = (now - lastFrame) / 1000000.0;
+            worstFrameMs = Math.max(worstFrameMs, ms);
+            if (ms > 50.0) slowFrames++;
+        }
+        lastFrame = now;
     }
     public void resume() {
         foreground = true;
         sampled = false;
+        lastFrame = 0;
+        cpuWall = 0;
+        cpuPercent = -1;
+        worstFrameMs = 0;
+        slowFrames = 0;
         frames = 0;
         sampleAt = SystemClock.elapsedRealtime();
         handler.removeCallbacks(tick);
@@ -116,6 +140,10 @@ public final class AstraGameTools implements AutoCloseable {
         int thermal = Build.VERSION.SDK_INT >= 29 && pm != null ? pm.getCurrentThermalStatus() : -1;
         String[] states = {"normal","leve","moderado","severo","crítico","emergência","desligamento"};
         return "FPS apresentados: " + (sampled ? String.format(Locale.ROOT, "%.1f", fps) : "—")
+                + "\nPior intervalo: " + (sampled ? String.format(Locale.ROOT, "%.1f ms", lastWorstMs) : "—")
+                + " | >50 ms: " + lastSlowFrames
+                + "\nCPU processo: " + (cpuPercent < 0 ? "—" : String.format(Locale.ROOT, "%.0f%% de um núcleo", cpuPercent))
+                + "\nGPU / ping Minecraft: indisponíveis"
                 + "\nRAM livre: " + (am == null ? "—" : memory.availMem / 1048576 + " MiB")
                 + "\nBateria: " + (temp < 0 ? "—" : String.format(Locale.ROOT, "%.1f °C", temp / 10.0))
                 + "\nTérmico: " + (thermal >= 0 && thermal < states.length ? states[thermal] : "indisponível");
@@ -125,13 +153,13 @@ public final class AstraGameTools implements AutoCloseable {
                 "Smart FPS: " + (menu.getMenuSetting().isPocoAdaptive() ? "ativo" : "desativado"),
                 "Thermal Control: " + (menu.getMenuSetting().isPocoThermal() ? "ativo" : "desativado"),
                 "Live Monitor: " + (showing ? "ocultar" : "mostrar"),
-                "Smart Controls — escolher layout",
+                "Smart Controls — detectar mods e sugerir layout",
                 "Frame Boost — taxa de atualização da tela",
                 recording ? "Replay — parar captura" : "Replay — iniciar captura local",
                 "Replay — visualizar últimos quadros",
                 "Replay — apagar quadros"
         };
-        new AlertDialog.Builder(activity).setTitle("Astra Tools V0.32").setItems(items, (d, i) -> {
+        new AlertDialog.Builder(activity).setTitle("Astra Tools V0.33").setItems(items, (d, i) -> {
             if (i == 0) menu.setAstraAdaptation(!menu.getMenuSetting().isPocoAdaptive(), menu.getMenuSetting().isPocoThermal());
             if (i == 1) menu.setAstraAdaptation(menu.getMenuSetting().isPocoAdaptive(), !menu.getMenuSetting().isPocoThermal());
             if (i == 2) {
@@ -174,7 +202,31 @@ public final class AstraGameTools implements AutoCloseable {
             names[i] = choices.get(i).getName();
             if (choices.get(i) == menu.getController()) selected = i;
         }
-        new AlertDialog.Builder(activity).setTitle("Layouts instalados")
+        boolean jojo = false;
+        if (menu.getBridge() != null && menu.getBridge().getGameDir() != null) {
+            java.io.File mods = new java.io.File(menu.getBridge().getGameDir(), "mods");
+            String[] files = mods.list();
+            if (files != null) {
+                for (String file : files) {
+                    String lower = file.toLowerCase(Locale.ROOT);
+                    if (lower.endsWith(".jar") && (lower.contains("jojo") || lower.contains("jcraft"))) jojo = true;
+                }
+            }
+        }
+        int suggested = -1;
+        if (jojo) {
+            for (int i = 0; i < names.length; i++) {
+                String lower = names[i].toLowerCase(Locale.ROOT);
+                if (lower.contains("jojo")) {
+                    suggested = i;
+                    break;
+                }
+            }
+        }
+        if (suggested >= 0) {
+            names[suggested] = names[suggested] + " — sugerido (JoJo)";
+        }
+        new AlertDialog.Builder(activity).setTitle(jojo ? "Mods JoJo detectados — escolher layout" : "Layouts instalados")
                 .setSingleChoiceItems(names, selected, (d,i) -> {
                     menu.setController(choices.get(i));
                     menu.refreshHotbarGeometry();
