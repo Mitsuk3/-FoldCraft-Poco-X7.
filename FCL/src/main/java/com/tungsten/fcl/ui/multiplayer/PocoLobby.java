@@ -146,7 +146,7 @@ public final class PocoLobby {
         form.addView(AstraLobbyPanel.text(a,"Tipo de hospedagem",13,true));
         types.addView(p2p);types.addView(cloud);types.check(p2p.getId());form.addView(types);
         CheckBox share=share(a);AstraLobbyPanel.choice(share);form.addView(share);
-        CheckBox sharePack=new CheckBox(a);sharePack.setText("Compartilhar Forge 1.15.2 e mods da versão selecionada com convidados aprovados");sharePack.setChecked(false);AstraLobbyPanel.choice(sharePack);form.addView(sharePack);
+        CheckBox sharePack=new CheckBox(a);sharePack.setText("Compartilhar somente mods JAR com convidados aprovados (ative apenas se puder redistribuir)");sharePack.setChecked(true);AstraLobbyPanel.choice(sharePack);form.addView(sharePack);
         TextView info=AstraLobbyPanel.text(a,"P2P roda no aparelho. Servidor dedicado precisa estar configurado.",13,false);
         form.addView(info,0);
         LinearLayout footer=AstraLobbyPanel.column(a);
@@ -165,7 +165,7 @@ public final class PocoLobby {
                     return;
                     }
                 createDialog.dismiss();
-                open(a,"create",b,true,sharePack.isChecked()&&"p2p".equals(mode));
+                open(a,"create",b,true,sharePack.isChecked());
             });
         footer.addView(AstraLobbyPanel.actions(a,cancel,create));
         AstraLobbyPanel.show(a,createDialog);
@@ -173,8 +173,8 @@ public final class PocoLobby {
     public static void join(Context c,String code){
         if(!(c instanceof Activity a))return;
         LinearLayout form=column(a);EditText nick=field(a,"Apelido (sem cadastro)",currentNick());form.addView(nick);CheckBox share=share(a);form.addView(share);
-        new AlertDialog.Builder(a).setTitle("Entrar na sala "+code).setMessage("O anfitrião precisa aprovar a entrada. Não é necessário criar conta externa.")
-            .setView(form).setPositiveButton("Solicitar entrada",(d,w)->{
+        new AlertDialog.Builder(a).setTitle("Entrar na sala "+code).setMessage("Ao solicitar entrada, você autoriza a sincronização automática dos JARs deste anfitrião após aprovação. Mods diferentes serão guardados em backup. Minecraft, Forge, mundos e configurações não serão alterados. Entre somente em salas de pessoas de confiança.")
+            .setView(form).setPositiveButton("Entrar e sincronizar mods",(d,w)->{
                 String n=nick.getText().toString().trim();if(!n.matches("[A-Za-z0-9_]{1,16}")){
                     message(a,"Apelido inválido.");return;
                     }
@@ -302,7 +302,7 @@ public final class PocoLobby {
     }
     private static final class Screen {
         final Activity a;final Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack,copyCode;AlertDialog dialog;
-        JSONObject last;boolean busy;boolean stopped;String mode="";
+        JSONObject last;boolean busy;boolean stopped;boolean autoAttempted;boolean modsSynced;String mode="";
         final Runnable tick=this::refresh;
         Screen(Activity a,Room r){
             this(a,r,false);}
@@ -310,7 +310,7 @@ public final class PocoLobby {
             this.a=a;room=r;this.inGame=inGame;root=AstraLobbyPanel.column(a);title=AstraLobbyPanel.text(a,"",24,true);root.addView(title);
             status=AstraLobbyPanel.text(a,"",13,false);root.addView(status);players=new LinearLayout(a);players.setOrientation(LinearLayout.VERTICAL);root.addView(players);
             action=button("Entrar no mundo",this::enter);AstraLobbyPanel.add(root,action,a);if(inGame)action.setVisibility(View.GONE);
-            syncPack=button(room.owner?"Disponibilizar Minecraft, Forge e mods":"Baixar Minecraft, Forge e mods",this::syncPack);
+            syncPack=button(room.owner?"Disponibilizar mods":"Sincronizar mods",this::syncPack);
             syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
             AstraLobbyPanel.add(root,button("Astra Host Voice",this::voiceOptions),a);
             ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
@@ -389,24 +389,40 @@ public final class PocoLobby {
                 players.addView(button("Publicar IP do servidor",this::publishAddress));
             }
             action.setText(room.owner&&"p2p".equals(mode)?"Abrir mundo LAN":"Entrar no mundo");
-            action.setEnabled((room.owner&&"p2p".equals(mode))||!v.optString("target").isEmpty());
-            ready.setEnabled(true);
-            syncPack.setVisibility(!inGame&&"p2p".equals(mode)?View.VISIBLE:View.GONE);
-            syncPack.setEnabled(!inGame&&"p2p".equals(mode)&&(room.owner||v.optBoolean("packAvailable")));
-            syncPack.setText(room.owner?(v.optBoolean("packAvailable")?"Atualizar Minecraft, Forge e mods":"Disponibilizar Minecraft, Forge e mods"):(v.optBoolean("packAvailable")?"Baixar Minecraft, Forge e mods automaticamente":"Aguardando pacote do anfitrião"));
+            boolean available = v.optBoolean("packAvailable");
+            if (!available) modsSynced = false;
+            action.setEnabled(room.owner ? (!PocoLobbyPack.uploading() && ("p2p".equals(mode)||!v.optString("target").isEmpty())) : modsSynced && available && !v.optString("target").isEmpty());
+            ready.setEnabled(room.owner || modsSynced);
+            syncPack.setVisibility(!inGame ? View.VISIBLE : View.GONE);
+            syncPack.setEnabled(!inGame && (room.owner || available));
+            syncPack.setText(room.owner ? (available ? "Atualizar mods" : "Disponibilizar mods") : (available ? (modsSynced ? "Mods sincronizados" : "Sincronizar mods") : "Aguardando mods do anfitrião"));
+            if (!inGame && !room.owner && available && !autoAttempted) {
+                autoAttempted = true;
+                syncGuestMods();
+            }
         }
         void syncPack(){
-            if(last==null||!last.optBoolean("approved")||!"p2p".equals(mode))return;
+            if(last==null||!last.optBoolean("approved")||inGame)return;
             if(room.owner){
                 new AlertDialog.Builder(a).setTitle("Compartilhar versão e mods?")
-                    .setMessage("Envia os JARs da versão Forge selecionada aos convidados aprovados. Não envia mundos, contas ou senhas. Compartilhe apenas arquivos que você pode redistribuir. Limite de 96 MiB por pacote.")
+                    .setMessage("Envia somente os JARs da instalação selecionada. Em servidor Cloud, confira se os mods correspondem aos do servidor dedicado. Compartilhe apenas arquivos que você pode redistribuir. Limite de 96 MiB.")
                     .setPositiveButton("Disponibilizar",(d,w)->PocoLobbyPack.publish(a,room.code,room.member)).setNegativeButton("Cancelar",null).show();
             }else if(last.optBoolean("packAvailable")){
-                PocoLobbyPack.download(a,room.code,room.member,()->{
-                    if(!stopped){
-                        change("ready",obj("ready",true));refresh();}
-                });
+                syncGuestMods();
             }
+        }
+        void syncGuestMods() {
+            if (stopped || inGame || room.owner || last == null || !last.optBoolean("approved") || !last.optBoolean("packAvailable")) return;
+            modsSynced = false;
+            action.setEnabled(false);
+            ready.setEnabled(false);
+            PocoLobbyPack.download(a, room.code, room.member, () -> {
+                if (!stopped) {
+                    modsSynced = true;
+                    change("ready", obj("ready", true));
+                    refresh();
+                }
+            });
         }
         void publishAddress(){
             EditText address=field(a,"Servidor:porta",last.optString("target"));
@@ -426,14 +442,20 @@ public final class PocoLobby {
                 activeHost=room;dialog.dismiss();launchVoiceSession("host","");return;
             }
             if(target.isEmpty())return;
-            dialog.dismiss();
-            if("cloud".equals(mode))PocoHostSync.lookup(a,target,false,()->launchVoiceSession("ip",target));
-            else if(last.optBoolean("packAvailable"))PocoLobbyPack.download(a,room.code,room.member,()->launchVoiceSession("code",target));
-            else new AlertDialog.Builder(a).setTitle("Versão e mods")
-                .setMessage("O anfitrião ainda não disponibilizou o pacote. Solicite a publicação ou confira manualmente a versão e os mods antes de entrar.")
-                .setPositiveButton("Entrar",(d,w)->launchVoiceSession("code",target))
-                .setNeutralButton("Importar pacote",(d,w)->PocoSession.importPrompt(a,""))
-                .setNegativeButton("Cancelar",null).show();
+            String launchMode = "cloud".equals(mode) ? "ip" : "code";
+            if (room.owner) {
+                dialog.dismiss();
+                launchVoiceSession(launchMode, target);
+                return;
+            }
+            if (!modsSynced || !last.optBoolean("packAvailable")) return;
+            action.setEnabled(false);
+            PocoLobbyPack.download(a, room.code, room.member, () -> {
+                if (!stopped) {
+                    dialog.dismiss();
+                    launchVoiceSession(launchMode, target);
+                }
+            });
         }
         void launchVoiceSession(String mode,String target){
             voiceLaunch=room;

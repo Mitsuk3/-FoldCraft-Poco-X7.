@@ -8,8 +8,6 @@ import android.widget.Toast;
 import com.tungsten.fcl.setting.Profile;
 import com.tungsten.fcl.setting.Profiles;
 import com.tungsten.fcl.game.FCLGameRepository;
-import com.tungsten.fcl.game.ModpackHelper;
-import com.tungsten.fclcore.mod.Modpack;
 import com.tungsten.fclcore.game.Library;
 import com.tungsten.fclcore.game.Version;
 import org.json.*;
@@ -131,62 +129,106 @@ final class PocoLobbyPack {
             });
         },"PocoLobbyPackUpload").start();
     }
-    static void download(Activity a,String code,String member,Runnable ready){
-        if(!downloading.compareAndSet(false,true)){
-            toast(a,"Sincronização em andamento.");return;}
-        Profile profile=Profiles.getSelectedProfile();
-        ProgressDialog d=progress(a,"Sincronizando Minecraft, Forge e mods");
-        new Thread(()->{
-            File file=null;JSONObject manifest=null;Modpack parsed=null;String matching=null,error=null;
-            try{
-                if(profile==null)throw new IOException("Selecione um perfil.");
-                JSONObject info=request("pack-info",auth(code,member));manifest=info.getJSONObject("manifest");
-                if(info.getInt("chunk")!=CHUNK||manifest.getLong("bytes")>MAX)throw new IOException("Pacote incompatível.");
-                Map<String,String> required=PocoHostSync.validate(manifest);
-                String selected=Profiles.getSelectedVersion();
-                if(selected!=null&&PocoHostSync.compare(profile,selected,manifest,required)==0)matching=selected;
-                if(matching==null)for(Version v:profile.getRepository().getVersions()){
-                    if(v.isHidden()||v.getId().equals(selected))continue;
-                    try{
-                        if(PocoHostSync.compare(profile,v.getId(),manifest,required)==0){
-                        matching=v.getId();break;
-                    }
-                    }catch(Exception ignored){}
+    static boolean uploading() {
+        return uploading.get();
+    }
+    private static void requireInstalledVersion(Profile profile, String id, JSONObject m) throws Exception {
+        if (profile == null || id == null || !profile.getRepository().hasVersion(id))
+            throw new IOException("Selecione uma instalação existente de Minecraft e Forge.");
+        FCLGameRepository repo = profile.getRepository();
+        String game = repo.getGameVersion(id).orElse("");
+        Version version = repo.getVersion(id).resolve(repo);
+        boolean forge = false;
+        for (Library lib : version.getLibraries()) {
+            if (lib.getName().startsWith("net.minecraftforge:forge:")
+                    && lib.getVersion().equals(game + "-" + m.getString("forge"))) forge = true;
+        }
+        if (!game.equals(m.getString("minecraft")) || !forge)
+            throw new IOException("A versão instalada não é compatível com a sala. Nenhuma versão será baixada ou trocada.");
+    }
+    static void download(Activity a, String code, String member, Runnable ready) {
+        if (!downloading.compareAndSet(false, true)) {
+            toast(a, "Sincronização em andamento.");
+            return;
+        }
+        Profile profile = Profiles.getSelectedProfile();
+        String selected = Profiles.getSelectedVersion();
+        ProgressDialog d = progress(a, "Sincronizando somente os mods");
+        new Thread(() -> {
+            File file = null;
+            String error = null;
+            try {
+                JSONObject info = request("pack-info", auth(code, member));
+                JSONObject manifest = info.getJSONObject("manifest");
+                if (info.getInt("chunk") != CHUNK || manifest.getLong("bytes") > MAX)
+                    throw new IOException("Pacote incompatível.");
+                Map<String,String> required = PocoHostSync.validate(manifest);
+                requireInstalledVersion(profile, selected, manifest);
+                long expanded = 0;
+                JSONArray mods = manifest.getJSONArray("mods");
+                for (int i = 0; i < mods.length(); i++) {
+                    long size = mods.getJSONObject(i).getLong("bytes");
+                    if (size < 0 || size > MAX - expanded) throw new IOException("Pacote expandido excede 96 MiB.");
+                    expanded += size;
                 }
-                if(matching==null){
-                    long bytes=manifest.getLong("bytes");if(a.getCacheDir().getUsableSpace()<bytes+64L*1048576)throw new IOException("Espaço insuficiente.");
-                    String generation=info.getString("generation");file=File.createTempFile("fold-recebido-",".zip",a.getCacheDir());
-                    MessageDigest hash=MessageDigest.getInstance("SHA-256");
-                    try(OutputStream out=new BufferedOutputStream(new FileOutputStream(file))){
-                        long total=0;int i=0;
-                        while(total<bytes){
-                            JSONObject part=request("pack-get",auth(code,member).put("generation",generation).put("index",i++));
-                            byte[] data=Base64.decode(part.getString("data"),Base64.DEFAULT);
-                            if(data.length!=Math.min(CHUNK,bytes-total))throw new IOException("Parte do pacote inválida.");
-                            hash.update(data);out.write(data);total+=data.length;report(a,d,(int)(100*total/bytes),"Baixando mods do anfitrião");
+                if (PocoHostSync.compare(profile, selected, manifest, required) != 0) {
+                    long bytes = manifest.getLong("bytes");
+                    if (a.getCacheDir().getUsableSpace() < bytes + 64L * 1048576)
+                        throw new IOException("Espaço insuficiente.");
+                    String generation = info.getString("generation");
+                    file = File.createTempFile("astra-mods-", ".zip", a.getCacheDir());
+                    MessageDigest hash = MessageDigest.getInstance("SHA-256");
+                    try (OutputStream out = new BufferedOutputStream(new FileOutputStream(file))) {
+                        long total = 0;
+                        int i = 0;
+                        while (total < bytes) {
+                            JSONObject part = request("pack-get", auth(code, member).put("generation", generation).put("index", i++));
+                            byte[] data = Base64.decode(part.getString("data"), Base64.DEFAULT);
+                            if (data.length != Math.min(CHUNK, bytes - total)) throw new IOException("Parte inválida.");
+                            hash.update(data);
+                            out.write(data);
+                            total += data.length;
+                            report(a, d, (int)(100 * total / bytes), "Baixando mods do anfitrião");
                         }
                     }
-                    if(!PocoHostSync.sha(hash.digest()).equals(manifest.getString("sha256")))throw new IOException("SHA-256 divergente.");
-                    PocoHostSync.validateArchive(file,manifest);parsed=ModpackHelper.readModpackManifest(file.toPath(),StandardCharsets.UTF_8);
+                    if (!PocoHostSync.sha(hash.digest()).equals(manifest.getString("sha256")))
+                        throw new IOException("SHA-256 divergente.");
+                    PocoHostSync.validateArchive(file, manifest);
+                    JSONObject latest = request("pack-info", auth(code, member));
+                    if (!generation.equals(latest.getString("generation"))) throw new IOException("O anfitrião atualizou o pacote.");
+                    if (!alive(a) || Profiles.getSelectedProfile() != profile
+                            || !Objects.equals(Profiles.getSelectedVersion(), selected)
+                            || com.tungsten.fcl.activity.JVMActivity.isGameRunning())
+                        throw new IOException("Feche o jogo e mantenha o perfil selecionado para sincronizar.");
+                    java.nio.file.Path run = profile.getRepository().getRunDirectory(selected).toPath();
+                    if (run.toFile().getUsableSpace() < expanded) throw new IOException("Espaço insuficiente na pasta do jogo.");
+                    try (ZipFile zip = new ZipFile(file)) {
+                        PocoModsOnly.apply(run, zip, required);
+                    }
                 }
-            }catch(Exception e){
-                if(file!=null)file.delete();file=null;error=e.getMessage()==null?"Falha na sincronização.":e.getMessage();
-            } finally{
-                downloading.set(false);}
-            File downloaded=file;JSONObject m=manifest;Modpack pack=parsed;String found=matching,failure=error;
-            a.runOnUiThread(()->{
-                if(!alive(a)){
-                    if(downloaded!=null)downloaded.delete();return;}
+                if (PocoHostSync.compare(profile, selected, manifest, required) != 0)
+                    throw new IOException("A lista final não corresponde aos mods do anfitrião.");
+            } catch (Exception e) {
+                error = e.getMessage() == null ? "Falha na sincronização." : e.getMessage();
+            } finally {
+                if (file != null) file.delete();
+                downloading.set(false);
+            }
+            String failure = error;
+            a.runOnUiThread(() -> {
+                if (!alive(a)) return;
                 d.dismiss();
-                if(failure!=null){
-                    new AlertDialog.Builder(a).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK",null).show();return;}
-                if(Profiles.getSelectedProfile()!=profile){
-                    if(downloaded!=null)downloaded.delete();toast(a,"Perfil alterado.");return;}
-                if(found!=null){
-                    profile.setSelectedVersion(found);toast(a,"Versão e mods já conferidos.");ready.run();return;}
-                PocoHostSync.installVerified(a,profile,downloaded,pack,m,id->{
-                    toast(a,"Minecraft, Forge e mods sincronizados.");ready.run();});
+                if (failure != null) {
+                    new AlertDialog.Builder(a).setTitle("Sincronização incompleta").setMessage(failure).setPositiveButton("OK", null).show();
+                    return;
+                }
+                if (Profiles.getSelectedProfile() != profile || !Objects.equals(Profiles.getSelectedVersion(), selected)) {
+                    toast(a, "Perfil alterado.");
+                    return;
+                }
+                toast(a, "Mods sincronizados. Minecraft e Forge mantidos.");
+                ready.run();
             });
-        },"PocoLobbyPackDownload").start();
+        }, "AstraModsOnlyDownload").start();
     }
 }
