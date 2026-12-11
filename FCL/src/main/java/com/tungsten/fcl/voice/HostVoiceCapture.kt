@@ -163,7 +163,8 @@ internal class HostVoiceCapture(
             "Tecla: " + KeyEvent.keyCodeToString(prefs.getInt("key", KeyEvent.KEYCODE_F10)),
             "Diagnóstico local (sem transmissão)",
             "Transporte: " + (if (sink?.isAuthorized() == true) "autorizado" else "não integrado"),
-            "Volume e silenciamento dos participantes"
+            "Volume e silenciamento dos participantes",
+            "Autoteste RNNoise e Opus (sem microfone)"
         )
         AlertDialog.Builder(activity).setTitle("Astra Host Voice").setItems(labels) { _, i ->
             when (i) {
@@ -186,8 +187,55 @@ internal class HostVoiceCapture(
                 3 -> showDiagnostic()
                 4 -> toast("O envio só é permitido com um adaptador de sala autenticado.")
                 5 -> showParticipants()
+                6 -> nativeSelfTest()
             }
         }.setNegativeButton("Fechar", null).show()
+    }
+
+    private fun nativeSelfTest() {
+        Thread({
+            val report = runCatching {
+                val filter = checkNotNull(NeuralNoise.open()) { "RNNoise não carregou" }
+                filter.use {
+                    repeat(20) {
+                        val silence = ShortArray(960)
+                        val p = filter.process(silence)
+                        check(p.isFinite() && p in 0f..1f) { "Probabilidade RNNoise inválida" }
+                        check(silence.all { kotlin.math.abs(it.toInt()) <= 16 }) { "Silêncio RNNoise inválido" }
+                    }
+                }
+                val encoder = checkNotNull(OpusVoice.open(true)) { "Encoder não carregou" }
+                encoder.use {
+                    val decoder = checkNotNull(OpusVoice.open(false)) { "Decoder não carregou" }
+                    decoder.use {
+                        val packet = ByteArray(1275)
+                        val output = ShortArray(960)
+                        var bytes = 0
+                        var energy = 0.0
+                        repeat(50) { f ->
+                            val input = ShortArray(960) { i ->
+                                (6000 * kotlin.math.sin(2 * Math.PI * 440 * (f * 960 + i) / 48000)).toInt().toShort()
+                            }
+                            val n = encoder.encode(input, packet)
+                            check(n in 1..1275)
+                            bytes += n
+                            check(decoder.decode(packet, n, output) == 960)
+                            if (f >= 10) energy += output.sumOf { it.toDouble() * it.toDouble() }
+                        }
+                        check(energy > 0)
+                        check(decoder.decode(null, 0, output) == 960)
+                        "RNNoise: 20 quadros de silêncio aprovados\nOpus: 50 quadros e recuperação de perda aprovados\nBytes comprimidos: " + bytes +
+                            "\nTeste sintético local; não valida voz humana nem rede."
+                    }
+                }
+            }.getOrElse { "Falha no autoteste: " + (it.message ?: it.javaClass.simpleName) }
+            main.post {
+                if (!closed && foreground && !activity.isFinishing) {
+                    AlertDialog.Builder(activity).setTitle("Diagnóstico nativo").setMessage(report)
+                        .setPositiveButton("Fechar", null).show()
+                }
+            }
+        }, "AstraVoice-SelfTest").apply { isDaemon = true; start() }
     }
 
     private fun showParticipants() {
