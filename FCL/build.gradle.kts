@@ -78,8 +78,8 @@ android {
         applicationId = "com.tungsten.fcl"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1368
-        versionName = "0.29"
+        versionCode = 1369
+        versionName = "0.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -305,6 +305,7 @@ dependencies {
     implementation(libs.opennbt)
     implementation(libs.lz4)
     implementation(libs.gson)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(libs.tomlj)
     implementation(libs.constant.pool.scanner)
     implementation(libs.jsoup)

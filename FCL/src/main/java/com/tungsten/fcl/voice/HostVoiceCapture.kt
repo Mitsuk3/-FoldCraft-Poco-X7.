@@ -72,6 +72,43 @@ internal class HostVoiceCapture(
     @Volatile private var roomPeers: Map<String, String> = emptyMap()
     @Volatile private var authorizedPeers: Map<String, String> = emptyMap()
     private val roomListener = InvalidationListener { main.post { refreshRoom() } }
+    private val lobbyCode = activity.intent.getStringExtra("POCO_VOICE_CODE") ?: ""
+    private val lobbyMember = activity.intent.getStringExtra("POCO_VOICE_MEMBER") ?: ""
+    private val hasLobbyVoice = lobbyCode.matches(Regex("[0-9]{5}")) && lobbyMember.matches(Regex("[0-9a-f]{48}"))
+    @Volatile private var lobbyLink: LobbyVoiceLink? = null
+    private var retries = 0
+    private val retryVoice = Runnable { syncLobbyVoice() }
+
+    private fun syncLobbyVoice() {
+        if (!hasLobbyVoice || !foreground || closed || !prefs.getBoolean("enabled", false) || lobbyLink != null) return
+        val link = LobbyVoiceLink(lobbyCode, lobbyMember, { source, members ->
+            if (lobbyLink === source && foreground && !closed) {
+                retries = 0
+                if (sink !== source) attachAuthorizedSink(source)
+                setRoomMembers(members)
+            }
+        }, { source, id, bytes ->
+            if (lobbyLink === source) receiveOpus(id, bytes, bytes.size)
+        }, { source, retry ->
+            if (lobbyLink === source) {
+                lobbyLink = null
+                attachAuthorizedSink(null)
+                if (retry && foreground && !closed && prefs.getBoolean("enabled", false)) {
+                    retries = (retries + 1).coerceAtMost(5)
+                    main.postDelayed(retryVoice, (2000L shl retries).coerceAtMost(30000L))
+                }
+            }
+        })
+        lobbyLink = link
+        link.start()
+    }
+    private fun disconnectLobbyVoice() {
+        main.removeCallbacks(retryVoice)
+        val link = lobbyLink
+        lobbyLink = null
+        link?.close()
+        attachAuthorizedSink(null)
+    }
     private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "enabled") main.post { refreshEnabled() }
     }
@@ -80,7 +117,7 @@ internal class HostVoiceCapture(
         if (closed) return
         val enabled = prefs.getBoolean("enabled", false)
         button.visibility = if (enabled) View.VISIBLE else View.GONE
-        if (!enabled) attachAuthorizedSink(null)
+        if (!enabled) disconnectLobbyVoice() else syncLobbyVoice()
     }
 
     init {
@@ -96,10 +133,11 @@ internal class HostVoiceCapture(
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         Terracotta.stateProperty().addListener(roomListener)
         refreshRoom()
+        syncLobbyVoice()
     }
 
     private fun refreshRoom() {
-        if (closed) return
+        if (closed || hasLobbyVoice) return
         val previous = roomSnapshot
         val oldPeers = roomPeers.keys
         val next = Terracotta.stateProperty().get()
@@ -144,7 +182,7 @@ internal class HostVoiceCapture(
     /** Called only by the authenticated adapter, on the main thread. */
     fun setRoomMembers(members: Map<String, String>) {
         if (closed || !foreground || !prefs.getBoolean("enabled", false) || !roomReady() || sink?.isAuthorized() != true) return
-        authorizedPeers = members.filterKeys { roomPeers.containsKey(it) }
+        authorizedPeers = if (hasLobbyVoice) members.toMap() else members.filterKeys { it in roomPeers }
         playback.setMembers(authorizedPeers)
         if (authorizedPeers.isNotEmpty()) playback.start()
     }
@@ -175,7 +213,7 @@ internal class HostVoiceCapture(
             "Filtro: " + arrayOf("Desligado", "Equilibrado", "Forte")[mode],
             "Tecla: " + KeyEvent.keyCodeToString(prefs.getInt("key", KeyEvent.KEYCODE_F10)),
             "Diagnóstico local (sem transmissão)",
-            "Transporte: " + (if (sink?.isAuthorized() == true) "autorizado" else "não integrado"),
+            "Transporte: " + (if (sink?.isAuthorized() == true) "relay privado conectado" else if (hasLobbyVoice) "aguardando conexão" else "entre pela sala do Astra"),
             "Volume e silenciamento dos participantes",
             "Autoteste RNNoise e Opus (sem microfone)"
         )
@@ -316,6 +354,7 @@ internal class HostVoiceCapture(
     private var diagnosticView: Button? = null
 
     private fun roomReady(): Boolean {
+        if (hasLobbyVoice) return lobbyLink?.isAuthorized() == true
         val state = roomSnapshot
         return state is TerracottaState.HostOK || state is TerracottaState.GuestOK
     }
@@ -459,14 +498,14 @@ internal class HostVoiceCapture(
         diagnosticView?.text = "Segure para testar o filtro"
     }
 
-    fun pause() { foreground = false; attachAuthorizedSink(null) }
+    fun pause() { foreground = false; disconnectLobbyVoice() }
     fun resume() { if (!closed) { foreground = true; refreshEnabled() } }
     fun focusLost() { stop() }
     fun close() {
         closed = true
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         Terracotta.stateProperty().removeListener(roomListener)
-        attachAuthorizedSink(null)
+        disconnectLobbyVoice()
         diagnosticView = null
     }
 }

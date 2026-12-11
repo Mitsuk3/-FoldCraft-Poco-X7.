@@ -25,6 +25,7 @@ public final class PocoLobby {
     private static final String URL_BASE="https://mitsuk3-foldcraft-lobby.mitsuk3-starling.workers.dev/v1/lobby/";
     private static final Handler UI=new Handler(Looper.getMainLooper());
     private static volatile Room activeHost;
+    private static Room voiceLaunch;
     private static volatile JSONArray peerSkins=new JSONArray();
     private static String nativePublished="";
     private static String nativePublishing="";
@@ -203,7 +204,7 @@ public final class PocoLobby {
     public static boolean hasPeerSkins(){
         return peerSkins.length()>0;}
     public static void clearPeerSkins(){
-        peerSkins=new JSONArray();activeHost=null;nativePublished="";nativePublishing="";heartbeatGeneration++;}
+        peerSkins=new JSONArray();activeHost=null;voiceLaunch=null;nativePublished="";nativePublishing="";heartbeatGeneration++;}
     public static void showGameLobby(Activity a){
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
         if(code==null||member==null){
@@ -223,6 +224,11 @@ public final class PocoLobby {
             }catch(Exception ignored){}
         }
     }
+    static void attachVoice(Bundle b){
+        Room r=voiceLaunch;
+        if(r!=null){b.putString("POCO_VOICE_CODE",r.code);b.putString("POCO_VOICE_MEMBER",r.member);}
+    }
+    static void clearVoiceLaunch(){voiceLaunch=null;}
     public static void attachHost(Bundle b){
         Room r=activeHost;if(r!=null){
         b.putString("POCO_LOBBY_CODE",r.code);b.putString("POCO_LOBBY_MEMBER",r.member);
@@ -294,7 +300,7 @@ public final class PocoLobby {
             LinearLayout body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
             int pad=AstraLobbyPanel.dp(a,16);body.setPadding(pad,0,pad,0);
             TextView info=new TextView(a);
-            info.setText("Controle local: segure HOST para falar quando houver transporte autorizado. O chat entre jogadores ainda não está conectado às salas P2P/Cloud. No jogo, use VOZ para filtros, diagnóstico e opções. Nenhum microfone será ativado aqui.");
+            info.setText("Segure HOST para falar quando o relay privado estiver conectado. Salas P2P e Cloud usam o mesmo relay de voz; UDP direto não está disponível. Use VOZ para filtros, volume e silenciamento. Nenhum microfone será ativado aqui.");
             body.addView(info);body.addView(enabled);
             new AlertDialog.Builder(a).setTitle("Astra Host Voice").setView(body)
                 .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->prefs.edit().putBoolean("enabled",enabled.isChecked()).apply()).show();
@@ -388,17 +394,21 @@ public final class PocoLobby {
             JSONArray list=last.optJSONArray("players");peerSkins=list==null?new JSONArray():list;
             String target=last.optString("target");
             if(room.owner&&"p2p".equals(mode)){
-                activeHost=room;dialog.dismiss();MainActivity.getInstance().launchPocoSession("host","","");return;
+                activeHost=room;dialog.dismiss();launchVoiceSession("host","");return;
             }
             if(target.isEmpty())return;
             dialog.dismiss();
-            if("cloud".equals(mode))PocoHostSync.lookup(a,target,false,()->MainActivity.getInstance().launchPocoSession("ip",target,""));
-            else if(last.optBoolean("packAvailable"))PocoLobbyPack.download(a,room.code,room.member,()->MainActivity.getInstance().launchPocoSession("code",target,""));
+            if("cloud".equals(mode))PocoHostSync.lookup(a,target,false,()->launchVoiceSession("ip",target));
+            else if(last.optBoolean("packAvailable"))PocoLobbyPack.download(a,room.code,room.member,()->launchVoiceSession("code",target));
             else new AlertDialog.Builder(a).setTitle("Versão e mods")
                 .setMessage("O anfitrião ainda não disponibilizou o pacote. Solicite a publicação ou confira manualmente a versão e os mods antes de entrar.")
-                .setPositiveButton("Entrar",(d,w)->MainActivity.getInstance().launchPocoSession("code",target,""))
+                .setPositiveButton("Entrar",(d,w)->launchVoiceSession("code",target))
                 .setNeutralButton("Importar pacote",(d,w)->PocoSession.importPrompt(a,""))
                 .setNegativeButton("Cancelar",null).show();
+        }
+        void launchVoiceSession(String mode,String target){
+            voiceLaunch=room;
+            MainActivity.getInstance().launchPocoSession(mode,target,"");
         }
         void leave(){
             async(a,"leave",auth(room),v->{

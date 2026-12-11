@@ -56,6 +56,7 @@ public final class PocoSession {
     }
 
     public static synchronized void clear() {
+        PocoLobby.clearVoiceLaunch();
         mode = null;
         value = null;
         pack = null;
@@ -74,6 +75,7 @@ public final class PocoSession {
             bundle.putString("POCO_SESSION_VALUE", value);
             bundle.putString("POCO_SESSION_PACK", pack);
             if ("host".equals(mode)) PocoLobby.attachHost(bundle);
+            PocoLobby.attachVoice(bundle);
         }
         clear();
     }
