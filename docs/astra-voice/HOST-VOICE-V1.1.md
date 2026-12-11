@@ -1,6 +1,6 @@
 # Astra Voice V1.1 — chat de voz do host (planejado)
 
-Este documento registra requisitos, não uma implementação.
+Este documento registra os requisitos e o estado da implementação parcial.
 
 - Chat de voz independente de STT/TTS, para participantes convidados da mesma sala do launcher (P2P e Cloud), sem depender de mod Minecraft.
 - Desativado por padrão. Cada participante habilita explicitamente o recurso e concede RECORD_AUDIO. Push-to-talk com botão touch separado e tecla configurável; não manter microfone ativo quando solto, em pausa ou fora da sala.
@@ -17,3 +17,11 @@ Este documento registra requisitos, não uma implementação.
 - Priorizar fala inteligível, atenuando ventiladores, vento, trânsito, teclado, toques e áudio do jogo; silenciar frames sem fala com margem de início/fim para não cortar sílabas. Não prometer isolamento perfeito de outras pessoas falando ou ruídos sobrepostos à fala.
 - Oferecer níveis desligado, equilibrado (padrão) e forte; fallback para NoiseSuppressor/AcousticEchoCanceler do Android quando disponíveis, sinalizando a indisponibilidade de qualquer efeito. Nenhum processamento remoto de áudio para filtragem.
 - Ativar a cadeia somente durante push-to-talk; parar captura ao soltar ou perder foco, reutilizar buffers e evitar alocações por frame. Validar no Poco X7 com ventilador, som do Minecraft, música, conversas de fundo e voz baixa; medir inteligibilidade, latência adicional, CPU e bateria. Não declarar desempenho ou isolamento total antes dos testes.
+
+## Implementação parcial — V1.1
+
+HostVoiceCapture.kt inclui captura Android AudioRecord mono PCM16 a 16 kHz, quadros de 20 ms, cancelamento de eco e NoiseSuppressor de plataforma quando disponíveis, filtro passa-altas, gate adaptativo por energia com hangover, ganho suave, três modos, limite de 60 s por acionamento, cancelamento ao soltar/pausar/perder foco, e interface RoomAudioSink. AstraVoice integra botão HOST, tecla F10 configurável, arbitragem STT e menu de diagnóstico sem transmissão. A captura para chat normal recusa iniciar sem estado HostOK/GuestOK e sink autorizado. O teste local não envia áudio. Não há armazenamento de PCM.
+
+O processamento é um fallback Android/DSP, **não RNNoise ou VAD neural**. RNNoise, Opus, recepção/mixagem, jitter, volume individual, mute/bloqueio remoto e adaptador de sala autenticado continuam pendentes. TerracottaAndroidAPI não expõe um canal de áudio ou credenciais/endereços autorizados dos participantes, e o VPN exclui o próprio pacote do launcher; não foi possível comprovar rota direta dos sockets do launcher. Não usar código curto como segredo nem abrir porta pública improvisada. O adaptador deverá estender o transporte real ou usar um relay autenticado, antes de ativar chat. A configuração padrão é desativada.
+
+Testes unitários adicionados para bypass, atenuação de sinais fracos e hangover. Três cenários equivalentes executados isoladamente com Kotlin/JVM e sinais sintéticos: passaram. Isso não valida Android, microfone, NS/AEC, voz real, desempenho ou multiplayer. APK e testes Gradle permanecem sujeitos ao build CI.
