@@ -281,9 +281,23 @@ public final class PocoLobby {
             action=button("Entrar no mundo",this::enter);AstraLobbyPanel.add(root,action,a);if(inGame)action.setVisibility(View.GONE);
             syncPack=button(room.owner?"Disponibilizar Minecraft, Forge e mods":"Baixar Minecraft, Forge e mods",this::syncPack);
             syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
+            AstraLobbyPanel.add(root,button("Astra Host Voice",this::voiceOptions),a);
             ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
             copyCode=button("Copiar código",()->{
                 ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
+        }
+        void voiceOptions(){
+            SharedPreferences prefs=a.getSharedPreferences("astra_host_voice_v1",Context.MODE_PRIVATE);
+            CheckBox enabled=new CheckBox(a);
+            enabled.setText("Habilitar controle HOST no jogo");
+            enabled.setChecked(prefs.getBoolean("enabled",false));
+            LinearLayout body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
+            int pad=AstraLobbyPanel.dp(a,16);body.setPadding(pad,0,pad,0);
+            TextView info=new TextView(a);
+            info.setText("Controle local: segure HOST para falar quando houver transporte autorizado. O chat entre jogadores ainda não está conectado às salas P2P/Cloud. No jogo, use VOZ para filtros, diagnóstico e opções. Nenhum microfone será ativado aqui.");
+            body.addView(info);body.addView(enabled);
+            new AlertDialog.Builder(a).setTitle("Astra Host Voice").setView(body)
+                .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->prefs.edit().putBoolean("enabled",enabled.isChecked()).apply()).show();
         }
         Button button(String text,Runnable r){
             return AstraLobbyPanel.button(a,text,"Entrar no mundo".equals(text)||"Pronto".equals(text),r);}

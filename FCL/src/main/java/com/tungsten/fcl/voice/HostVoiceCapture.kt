@@ -72,6 +72,16 @@ internal class HostVoiceCapture(
     @Volatile private var roomPeers: Map<String, String> = emptyMap()
     @Volatile private var authorizedPeers: Map<String, String> = emptyMap()
     private val roomListener = InvalidationListener { main.post { refreshRoom() } }
+    private val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "enabled") main.post { refreshEnabled() }
+    }
+
+    private fun refreshEnabled() {
+        if (closed) return
+        val enabled = prefs.getBoolean("enabled", false)
+        button.visibility = if (enabled) View.VISIBLE else View.GONE
+        if (!enabled) attachAuthorizedSink(null)
+    }
 
     init {
         button.setOnTouchListener { v, e ->
@@ -83,6 +93,7 @@ internal class HostVoiceCapture(
             true
         }
         button.setOnClickListener {}
+        prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         Terracotta.stateProperty().addListener(roomListener)
         refreshRoom()
     }
@@ -173,8 +184,7 @@ internal class HostVoiceCapture(
                 0 -> {
                     val enabled = !prefs.getBoolean("enabled", false)
                     prefs.edit().putBoolean("enabled", enabled).apply()
-                    button.visibility = if (enabled) View.VISIBLE else View.GONE
-                    if (!enabled) attachAuthorizedSink(null)
+                    refreshEnabled()
                 }
                 1 -> AlertDialog.Builder(activity).setTitle("Isolamento vocal")
                     .setSingleChoiceItems(arrayOf("Desligado", "Equilibrado", "Forte"), mode) { dialog, choice ->
@@ -450,10 +460,11 @@ internal class HostVoiceCapture(
     }
 
     fun pause() { foreground = false; attachAuthorizedSink(null) }
-    fun resume() { if (!closed) foreground = true }
+    fun resume() { if (!closed) { foreground = true; refreshEnabled() } }
     fun focusLost() { stop() }
     fun close() {
         closed = true
+        prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         Terracotta.stateProperty().removeListener(roomListener)
         attachAuthorizedSink(null)
         diagnosticView = null

@@ -50,6 +50,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     private val panel = LinearLayout(activity)
     private val mic = Button(activity)
     private val settings = Button(activity)
+    private val hostSettings = Button(activity)
     private var server: ServerSocket? = null
     @Volatile private var client: Socket? = null
     @Volatile private var closed = false
@@ -79,8 +80,14 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
         settings.contentDescription = "Configurações de voz"
         panel.addView(mic, LinearLayout.LayoutParams(dp(72), dp(48)))
         panel.addView(settings, LinearLayout.LayoutParams(dp(48), dp(48)))
+        hostSettings.text = "VOZ"
+        hostSettings.contentDescription = "Configurar Astra Host Voice"
+        hostSettings.setOnClickListener { cancel(); hostVoice.configure() }
+        panel.addView(hostSettings, LinearLayout.LayoutParams(dp(64), dp(48)))
         panel.addView(hostVoice.button, LinearLayout.LayoutParams(dp(80), dp(48)))
         root.addView(panel)
+        panel.elevation = dp(8).toFloat()
+        panel.bringToFront()
         position()
         mic.setOnTouchListener { v, e ->
             when (e.actionMasked) {
