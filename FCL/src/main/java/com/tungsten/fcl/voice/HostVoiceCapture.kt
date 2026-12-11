@@ -82,7 +82,9 @@ internal class HostVoiceCapture(
     fun attachAuthorizedSink(next: RoomAudioSink?) {
         stop()
         playback.close()
+        val previous = sink
         sink = next
+        if (previous !== next && previous is AutoCloseable) runCatching { previous.close() }
     }
 
     /** Called only by the authenticated adapter, on the main thread. */
@@ -127,7 +129,7 @@ internal class HostVoiceCapture(
                     val enabled = !prefs.getBoolean("enabled", false)
                     prefs.edit().putBoolean("enabled", enabled).apply()
                     button.visibility = if (enabled) View.VISIBLE else View.GONE
-                    if (!enabled) playback.close()
+                    if (!enabled) attachAuthorizedSink(null)
                 }
                 1 -> AlertDialog.Builder(activity).setTitle("Isolamento vocal")
                     .setSingleChoiceItems(arrayOf("Desligado", "Equilibrado", "Forte"), mode) { dialog, choice ->
@@ -296,6 +298,9 @@ internal class HostVoiceCapture(
                 }
                 if (offset != frame.size || !active.get()) break
                 val probability = neural?.process(frame)
+                if (probability != null && (!probability.isFinite() || probability !in 0f..1f)) {
+                    throw IllegalStateException("RNNoise retornou estado inválido")
+                }
                 val speech = gate.process(frame, probability)
                 if (active.get() && target != null && target.isAuthorized()) {
                     val size = codec?.encode(frame, packet) ?: -1
@@ -347,10 +352,10 @@ internal class HostVoiceCapture(
         diagnosticView?.text = "Segure para testar o filtro"
     }
 
-    fun pause() { foreground = false; stop(); playback.close() }
+    fun pause() { foreground = false; attachAuthorizedSink(null) }
     fun resume() { if (!closed) foreground = true }
     fun focusLost() { stop() }
-    fun close() { closed = true; stop(); playback.close(); sink = null; diagnosticView = null }
+    fun close() { closed = true; attachAuthorizedSink(null); diagnosticView = null }
 }
 
 /**
