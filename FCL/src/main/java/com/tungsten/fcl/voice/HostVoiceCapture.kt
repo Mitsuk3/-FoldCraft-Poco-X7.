@@ -59,6 +59,7 @@ internal class HostVoiceCapture(
     }
     private val active = AtomicBoolean(false)
     private val playback = HostVoicePlayback()
+    private val testingNative = AtomicBoolean(false)
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var sink: RoomAudioSink? = null
@@ -89,6 +90,7 @@ internal class HostVoiceCapture(
     private fun refreshRoom() {
         if (closed) return
         val previous = roomSnapshot
+        val oldPeers = roomPeers.keys
         val next = Terracotta.stateProperty().get()
         val sameRoom = when {
             previous == null || next == null -> false
@@ -106,7 +108,7 @@ internal class HostVoiceCapture(
                 val id = p.machineID
                 if (id.isNullOrBlank()) null else id to (p.name ?: "Participante")
             }.toMap()
-        if (!sameRoom || !roomReady()) {
+        if (!sameRoom || !roomReady() || oldPeers != roomPeers.keys) {
             if (sink != null) attachAuthorizedSink(null)
             return
         }
@@ -193,6 +195,10 @@ internal class HostVoiceCapture(
     }
 
     private fun nativeSelfTest() {
+        if (microphoneBusy() || sttBusy() || !testingNative.compareAndSet(false, true)) {
+            toast("Finalize a captura ou o diagnóstico anterior.")
+            return
+        }
         Thread({
             val report = runCatching {
                 val filter = checkNotNull(NeuralNoise.open()) { "RNNoise não carregou" }
@@ -229,6 +235,7 @@ internal class HostVoiceCapture(
                     }
                 }
             }.getOrElse { "Falha no autoteste: " + (it.message ?: it.javaClass.simpleName) }
+            testingNative.set(false)
             main.post {
                 if (!closed && foreground && !activity.isFinishing) {
                     AlertDialog.Builder(activity).setTitle("Diagnóstico nativo").setMessage(report)
@@ -307,7 +314,7 @@ internal class HostVoiceCapture(
 
     @SuppressLint("MissingPermission")
     private fun start(test: Boolean) {
-        if (!foreground || closed || microphoneBusy()) return
+        if (!foreground || closed || microphoneBusy() || testingNative.get()) return
         if (!test && (!prefs.getBoolean("enabled", false) || !roomReady() || authorizedPeers.isEmpty() || sink?.isAuthorized() != true)) {
             toast("Chat indisponível: conexão de voz da sala ainda não autorizada.")
             return
