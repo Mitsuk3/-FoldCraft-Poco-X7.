@@ -11,6 +11,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.StateListDrawable;
 import android.widget.TextView;
+import android.view.View;
 
 import com.tungsten.fcl.ui.AstraLayout;
 
@@ -38,6 +39,37 @@ public final class AstraPixelControls {
 
     public static Drawable tile(boolean pressed, boolean area, boolean locked, String icon) {
         return new Tile(pressed, area, locked, icon);
+    }
+
+    /** Keep a drawable per view; repeated joystick motion does not allocate new artwork. */
+    public static void applyTile(View view, boolean pressed, boolean area, boolean locked, String icon) {
+        Drawable old=view.getBackground();
+        if(old instanceof Tile) {
+            Tile t=(Tile)old;
+            if(t.pressed==pressed&&t.area==area&&t.locked==locked&&t.icon.equals(icon))return;
+        }
+        view.setBackgroundTintList(null);
+        view.setBackground(tile(pressed,area,locked,icon));
+    }
+
+    public static boolean skillLabel(String label) {
+        if(label==null)return false;
+        String n=label.trim().toLowerCase(Locale.ROOT);
+        return n.equals("habilidades")||n.equals("habilidade")||n.equals("skills")||n.equals("abilities");
+    }
+
+    public static void skillIcon(TextView button, boolean show) {
+        if(!show) {
+            if(button.getCompoundDrawables()[0] instanceof Glyph)button.setCompoundDrawables(null,null,null,null);
+            return;
+        }
+        Drawable current=button.getCompoundDrawables()[0];
+        if(current instanceof Glyph)return;
+        Drawable glyph=new Glyph("star");
+        int size=Math.max(1,Math.round(button.getResources().getDisplayMetrics().density*12));
+        glyph.setBounds(0,0,size,size);button.setCompoundDrawables(glyph,null,null,null);
+        button.setCompoundDrawablePadding(2);
+        button.setCompoundDrawableTintList(null);
     }
 
     /** Standard Android buttons use drawable state, including keyboard and touch press. */
@@ -69,6 +101,7 @@ public final class AstraPixelControls {
     private static final class Tile extends Drawable {
         private final Paint paint = new Paint();
         private final Path path = new Path();
+        private final Path inner = new Path();
         private final boolean pressed, area, locked;
         private final String icon;
         private int opacity = 255;
@@ -83,16 +116,27 @@ public final class AstraPixelControls {
             paint.setAlpha((value >>> 24) * opacity / 255);
         }
 
-        private void bevel(Canvas c,float l,float t,float r,float b,float cut,int col) {
+        private static void outline(Path path,float l,float t,float r,float b,float cut) {
             if (r<=l||b<=t) return;
             cut=Math.min(cut,Math.min(r-l,b-t)/3);
-            path.reset();
             path.moveTo(l+cut,t);path.lineTo(r-cut,t);
             path.lineTo(r-cut,t+cut);path.lineTo(r,t+cut);
             path.lineTo(r,b-cut);path.lineTo(r-cut,b-cut);path.lineTo(r-cut,b);
             path.lineTo(l+cut,b);path.lineTo(l+cut,b-cut);path.lineTo(l,b-cut);
             path.lineTo(l,t+cut);path.lineTo(l+cut,t+cut);path.close();
+        }
+
+        private void bevel(Canvas c,float l,float t,float r,float b,float cut,int col) {
+            path.reset();outline(path,l,t,r,b,cut);
             color(col);c.drawPath(path,paint);
+        }
+
+        private void ring(Canvas c,float w,float h,float inset,float thickness,float cut,int col) {
+            path.reset();
+            outline(path,inset,inset,w-inset,h-inset,cut);
+            inner.reset();outline(inner,inset+thickness,inset+thickness,w-inset-thickness,h-inset-thickness,cut);
+            path.addPath(inner);path.setFillType(Path.FillType.EVEN_ODD);
+            color(col);c.drawPath(path,paint);path.setFillType(Path.FillType.WINDING);
         }
 
         @Override public void draw(Canvas c) {
@@ -101,9 +145,9 @@ public final class AstraPixelControls {
             if(w<=0||h<=0)return;
             float u=Math.max(0.5f,Math.min(w,h)/32f);
             c.save();c.translate(b.left,b.top);
-            bevel(c,0,0,w,h,2*u,0xEE191C20);
-            bevel(c,u,u,w-u,h-u,2*u,locked?0xFFFFD56C:(pressed?0xFF62676B:0xFFD1D3D3));
-            bevel(c,2*u,2*u,w-2*u,h-2*u,2*u,pressed?0xD142474B:0xD17F8588);
+            ring(c,w,h,0,u,2*u,0xEE191C20);
+            ring(c,w,h,u,u,2*u,locked?0xFFFFD56C:(pressed?0xFF62676B:0xFFD1D3D3));
+            ring(c,w,h,2*u,u,2*u,pressed?0xD142474B:0xD17F8588);
             bevel(c,3*u,3*u,w-3*u,h-4*u,u,area?0x38666C70:(pressed?0xB834393C:0xA853585B));
             // Bottom/right dark bevel, top/left highlights.
             color(0xA72B2D31);c.drawRect(3*u,h-4*u,w-3*u,h-2*u,paint);

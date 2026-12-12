@@ -304,11 +304,12 @@ public class ControlButton extends AppCompatButton implements CustomView {
     private void applyPixelStyle(boolean pressed) {
         String label=getData().getText();
         String icon=AstraPixelControls.icon(label);
-        setText(icon.isEmpty()?label:"");
+        String visible=icon.isEmpty()?label:"";
+        if(!android.text.TextUtils.equals(getText(),visible))setText(visible);
         setContentDescription(label);
         setTextColor(0xFFF5F5F5);
-        setBackgroundTintList(null);
-        setBackground(AstraPixelControls.tile(pressed,false,false,icon));
+        AstraPixelControls.skillIcon(this,AstraPixelControls.skillLabel(label));
+        AstraPixelControls.applyTile(this,pressed,false,false,icon);
     }
 
     private void setNormalStyle() {
@@ -317,6 +318,7 @@ public class ControlButton extends AppCompatButton implements CustomView {
             applyPixelStyle(false);
             return;
         }
+        AstraPixelControls.skillIcon(this,false);
         setText(getData().getText());
         setTextSize(getData().getStyle().getTextSize());
         setTextColor(getData().getStyle().getTextColor());
@@ -329,6 +331,7 @@ public class ControlButton extends AppCompatButton implements CustomView {
             applyPixelStyle(true);
             return;
         }
+        AstraPixelControls.skillIcon(this,false);
         setText(getData().getText());
         setTextSize(getData().getStyle().getTextSizePressed());
         setTextColor(getData().getStyle().getTextColorPressed());

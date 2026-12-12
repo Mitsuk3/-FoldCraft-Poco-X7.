@@ -378,7 +378,7 @@ public class ControlDirection extends RelativeLayout implements CustomView {
                 if (pixelStyle()) {
                     b.setTextColor(0xFFF5F5F5);
                     b.setBackgroundTintList(null);
-                    b.setBackground(AstraPixelControls.tile(false,false,false,""));
+                    AstraPixelControls.applyTile(b,false,false,false,"");
                 } else b.setBackground(drawableNormal);
             }
             layoutButtonChildren(viewSize);
@@ -412,8 +412,8 @@ public class ControlDirection extends RelativeLayout implements CustomView {
             if (pixelStyle()) {
                 area.setBackgroundTintList(null);
                 rocker.setBackgroundTintList(null);
-                area.setBackground(AstraPixelControls.tile(false,true,false,""));
-                rocker.setBackground(AstraPixelControls.tile(false,false,false,""));
+                AstraPixelControls.applyTile(area,false,true,false,"");
+                AstraPixelControls.applyTile(rocker,false,false,false,"");
             }
             layoutRockerChildren(viewSize);
         }
@@ -460,7 +460,7 @@ public class ControlDirection extends RelativeLayout implements CustomView {
         if (pixelStyle()) {
             button.setTextColor(0xFFF5F5F5);
             button.setBackgroundTintList(null);
-            button.setBackground(AstraPixelControls.tile(press,false,false,""));
+            AstraPixelControls.applyTile(button,press,false,false,"");
             return;
         }
         if (press) {
@@ -921,7 +921,7 @@ public class ControlDirection extends RelativeLayout implements CustomView {
     /** 前进锁视觉提示：锁定时杆体描边变为主题色 */
     private void applyRockerLockVisual(boolean locked) {
         if (pixelStyle()) {
-            rocker.setBackground(AstraPixelControls.tile(false,false,locked,""));
+            AstraPixelControls.applyTile(rocker,false,false,locked,"");
             return;
         }
         if (drawableRocker == null) {
