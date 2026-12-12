@@ -294,16 +294,42 @@ public class ControlButton extends AppCompatButton implements CustomView {
         setAllCaps(false);
         setTextSize(data.getStyle().getTextSize());
         setTextColor(data.getStyle().getTextColor());
-        setBackground(drawableNormal);
+        setNormalStyle();
+    }
+
+    private boolean pixelStyle() {
+        return AstraPixelControls.enabled(getContext()) && !menu.isEditMode();
+    }
+
+    private void applyPixelStyle(boolean pressed) {
+        String label=getData().getText();
+        String icon=AstraPixelControls.icon(label);
+        setText(icon.isEmpty()?label:"");
+        setContentDescription(label);
+        setTextColor(0xFFF5F5F5);
+        setBackgroundTintList(null);
+        setBackground(AstraPixelControls.tile(pressed,false,false,icon));
     }
 
     private void setNormalStyle() {
+        if (pixelStyle()) {
+            setTextSize(getData().getStyle().getTextSize());
+            applyPixelStyle(false);
+            return;
+        }
+        setText(getData().getText());
         setTextSize(getData().getStyle().getTextSize());
         setTextColor(getData().getStyle().getTextColor());
         setBackground(drawableNormal);
     }
 
     private void setPressedStyle() {
+        if (pixelStyle()) {
+            setTextSize(getData().getStyle().getTextSizePressed());
+            applyPixelStyle(true);
+            return;
+        }
+        setText(getData().getText());
         setTextSize(getData().getStyle().getTextSizePressed());
         setTextColor(getData().getStyle().getTextColorPressed());
         setBackground(drawablePressed);

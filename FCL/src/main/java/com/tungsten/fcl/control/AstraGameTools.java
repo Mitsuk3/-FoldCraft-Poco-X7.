@@ -81,6 +81,7 @@ public final class AstraGameTools implements AutoCloseable {
         open.setText("ASTRA");
         open.setContentDescription("Ferramentas Astra");
         open.setTextSize(12);
+        com.tungsten.fcl.control.view.AstraPixelControls.install(open,"");
         open.setOnClickListener(v -> settings());
         panel.addView(open, new LinearLayout.LayoutParams(dp(84), dp(48)));
         monitor = new TextView(activity);

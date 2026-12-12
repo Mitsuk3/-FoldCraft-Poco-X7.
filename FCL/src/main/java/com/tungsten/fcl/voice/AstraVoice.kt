@@ -85,6 +85,12 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
         hostSettings.setOnClickListener { cancel(); hostVoice.configure() }
         panel.addView(hostSettings, LinearLayout.LayoutParams(dp(64), dp(48)))
         panel.addView(hostVoice.button, LinearLayout.LayoutParams(dp(80), dp(48)))
+        if (com.tungsten.fcl.control.view.AstraPixelControls.enabled(activity)) {
+            com.tungsten.fcl.control.view.AstraPixelControls.install(mic, "mic")
+            com.tungsten.fcl.control.view.AstraPixelControls.install(hostSettings, "voice")
+            com.tungsten.fcl.control.view.AstraPixelControls.install(hostVoice.button, "host")
+            com.tungsten.fcl.control.view.AstraPixelControls.install(settings, "")
+        }
         root.addView(panel)
         panel.elevation = dp(8).toFloat()
         panel.bringToFront()

@@ -351,6 +351,10 @@ public class ControlDirection extends RelativeLayout implements CustomView {
     private GradientDrawable drawableArea;
     private GradientDrawable drawableRocker;
 
+    private boolean pixelStyle() {
+        return !displayMode && menu != null && !menu.isEditMode() && AstraPixelControls.enabled(getContext());
+    }
+
     private void refreshStyle(ControlDirectionData data) {
         int viewSize = getSize();
         if (data.getStyle().getStyleType() == ControlDirectionStyle.Type.BUTTON) {
@@ -371,7 +375,11 @@ public class ControlDirection extends RelativeLayout implements CustomView {
                 b.setAllCaps(false);
                 b.setTextSize(data.getStyle().getButtonStyle().getTextSize());
                 b.setTextColor(data.getStyle().getButtonStyle().getTextColor());
-                b.setBackground(drawableNormal);
+                if (pixelStyle()) {
+                    b.setTextColor(0xFFF5F5F5);
+                    b.setBackgroundTintList(null);
+                    b.setBackground(AstraPixelControls.tile(false,false,false,""));
+                } else b.setBackground(drawableNormal);
             }
             layoutButtonChildren(viewSize);
             centerBtn.setText("◆");
@@ -401,6 +409,12 @@ public class ControlDirection extends RelativeLayout implements CustomView {
             rocker.setClickable(false);
             area.setBackground(drawableArea);
             rocker.setBackground(drawableRocker);
+            if (pixelStyle()) {
+                area.setBackgroundTintList(null);
+                rocker.setBackgroundTintList(null);
+                area.setBackground(AstraPixelControls.tile(false,true,false,""));
+                rocker.setBackground(AstraPixelControls.tile(false,false,false,""));
+            }
             layoutRockerChildren(viewSize);
         }
     }
@@ -443,6 +457,12 @@ public class ControlDirection extends RelativeLayout implements CustomView {
     }
 
     private void setButtonStyle(AppCompatButton button, boolean press) {
+        if (pixelStyle()) {
+            button.setTextColor(0xFFF5F5F5);
+            button.setBackgroundTintList(null);
+            button.setBackground(AstraPixelControls.tile(press,false,false,""));
+            return;
+        }
         if (press) {
             button.setTextSize(getData().getStyle().getButtonStyle().getTextSizePressed());
             button.setTextColor(getData().getStyle().getButtonStyle().getTextColorPressed());
@@ -900,6 +920,10 @@ public class ControlDirection extends RelativeLayout implements CustomView {
 
     /** 前进锁视觉提示：锁定时杆体描边变为主题色 */
     private void applyRockerLockVisual(boolean locked) {
+        if (pixelStyle()) {
+            rocker.setBackground(AstraPixelControls.tile(false,false,locked,""));
+            return;
+        }
         if (drawableRocker == null) {
             return;
         }
