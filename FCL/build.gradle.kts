@@ -372,3 +372,4 @@ tasks.register("updateMap") {
         mapFile.writeText(list.joinToString("\n"), Charsets.UTF_8)
     }
 }
+// V0.35: release notes available at docs/POCO-PERFORMANCE-V35.md.
