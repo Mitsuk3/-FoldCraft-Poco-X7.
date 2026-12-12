@@ -103,11 +103,15 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                 .create();
 
         Terracotta.initialize(activity);
-        Terracotta.setWaiting(context, true);
+        // Opening this menu is not a request to disconnect an active session.
+        if (Terracotta.stateProperty().get() == null) {
+            Terracotta.setWaiting(context, true);
+        }
 
         Objects.requireNonNull(metadataText).setText(String.format(getContext().getString(R.string.terracotta_metadata), Terracotta.getMetadata().getTerracottaVersion(), Terracotta.getMetadata().getEasyTierVersion()));
 
         Terracotta.stateProperty().addListener((observable, oldValue, newValue) -> {
+            if (newValue == null) return;
             if (newValue instanceof TerracottaState.HostOK) {
                 if (newValue.isForkOf(oldValue)) {
                     hostOkUI.refresh();
@@ -122,6 +126,8 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
             }
             switchUI(newValue);
         });
+        TerracottaState.Ready current = Terracotta.stateProperty().get();
+        if (current != null) switchUI(current);
     }
 
     @Override
