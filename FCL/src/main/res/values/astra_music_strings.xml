@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_music_enabled">Launcher background music</string>
+    <string name="astra_music_desc">Loop music while the launcher is active. Pauses when you open Minecraft or leave the launcher.</string>
+    <string name="astra_music_volume">Music volume</string>
+    <string name="astra_music_jojo">JoJo theme music</string>
+    <string name="astra_music_jojo_desc">Import an authorized MP3, OGG or other supported audio file, such as Il vento d’oro. No anime soundtrack is bundled.</string>
+    <string name="astra_music_normal">Normal theme music</string>
+    <string name="astra_music_normal_desc">Uses the original Astra ambient loop unless you import another track.</string>
+    <string name="astra_music_import">Import</string>
+    <string name="astra_music_imported">Music imported successfully.</string>
+    <string name="astra_music_import_failed">Unable to import this audio file.</string>
+</resources>

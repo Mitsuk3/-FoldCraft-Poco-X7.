@@ -138,6 +138,35 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     var mediaPlayer: MediaPlayer? = null
     private var videoPosition = 0
+    private val astraMusic by lazy { com.tungsten.fcl.ui.AstraMusic(this) }
+    private val jojoMusicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importBackgroundMusic(true, uri)
+    }
+    private val normalMusicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importBackgroundMusic(false, uri)
+    }
+
+    fun chooseBackgroundMusic(jojo: Boolean) {
+        (if (jojo) jojoMusicPicker else normalMusicPicker).launch(arrayOf("audio/*", "application/ogg"))
+    }
+
+    private fun importBackgroundMusic(jojo: Boolean, uri: Uri) {
+        lifecycleScope.launch {
+            val success = withContext(Dispatchers.IO) {
+                com.tungsten.fcl.ui.AstraMusic.importTrack(applicationContext, jojo, uri)
+            }
+            if (success) astraMusic.reload()
+            Toast.makeText(this@MainActivity, if (success) R.string.astra_music_imported else R.string.astra_music_import_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun resetBackgroundMusic(jojo: Boolean) {
+        com.tungsten.fcl.ui.AstraMusic.trackFile(this, jojo).delete()
+        astraMusic.reload()
+    }
+
+    fun refreshBackgroundMusic() = astraMusic.refresh()
+
 
     /** 右列内容当前是否为下载面板（true 时波浪/账号等让位给任务列表） */
     private var downloadPanelOpen = false
@@ -606,6 +635,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     override fun onPause() {
+        astraMusic.pause()
         super.onPause()
         com.tungsten.fcl.upgrade.PocoModUpdater.stop(this)
         _uiManager?.onPause()
@@ -617,6 +647,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
 
     override fun onResume() {
         super.onResume()
+        if (!isFinishing && LegalAgreement.isAccepted(this)) astraMusic.resume()
         com.tungsten.fcl.ui.AstraLayout.enforceOrientation(this)
         _uiManager?.onResume()
         if (_uiManager != null) {
@@ -664,6 +695,7 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
     }
 
     override fun onDestroy() {
+        astraMusic.close()
         com.tungsten.fcl.upgrade.PocoModUpdater.stop(this)
         super.onDestroy()
         ThemeEngine.getInstance().removeRefreshListener(themeRefreshListener)

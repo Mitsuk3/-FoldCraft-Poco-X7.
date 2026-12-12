@@ -205,6 +205,18 @@ public class LauncherSettingPage extends FCLPage implements LauncherSettingAdapt
             case BACKGROUND_DK_SET:
                 selectImage(true);
                 break;
+            case ASTRA_MUSIC_JOJO_SET:
+                MainActivity.getInstance().chooseBackgroundMusic(true);
+                break;
+            case ASTRA_MUSIC_NORMAL_SET:
+                MainActivity.getInstance().chooseBackgroundMusic(false);
+                break;
+            case ASTRA_MUSIC_JOJO_RESET:
+                MainActivity.getInstance().resetBackgroundMusic(true);
+                break;
+            case ASTRA_MUSIC_NORMAL_RESET:
+                MainActivity.getInstance().resetBackgroundMusic(false);
+                break;
             case BACKGROUND_LIVE_SET:
                 selectLiveBackground();
                 break;
@@ -442,6 +454,10 @@ public class LauncherSettingPage extends FCLPage implements LauncherSettingAdapt
     @Override
     public void onSwitchToggle(LauncherSettingTag tag, boolean checked) {
         switch (tag) {
+            case SWITCH_ASTRA_MUSIC:
+                sharedPreferences.edit().putBoolean("astra_music_enabled", checked).apply();
+                MainActivity.getInstance().refreshBackgroundMusic();
+                break;
             case SWITCH_AUTO_EXIT:
                 sharedPreferences.edit().putBoolean("autoExitLauncher", checked).apply();
                 break;
@@ -515,6 +531,10 @@ public class LauncherSettingPage extends FCLPage implements LauncherSettingAdapt
     @Override
     public void onSeekBarChange(LauncherSettingTag tag, int progress) {
         switch (tag) {
+            case SEEKBAR_ASTRA_MUSIC_VOLUME:
+                sharedPreferences.edit().putInt("astra_music_volume", progress).apply();
+                MainActivity.getInstance().refreshBackgroundMusic();
+                break;
             case SEEKBAR_VIDEO_VOLUME:
                 sharedPreferences.edit().putInt("videoBackgroundVolume", progress).apply();
                 MainActivity.getInstance().setLiveBackgroundVolume();

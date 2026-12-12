@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_music_enabled">Música de fundo do launcher</string>
+    <string name="astra_music_desc">Repete a música enquanto o launcher está ativo. Pausa ao abrir o Minecraft ou sair do launcher.</string>
+    <string name="astra_music_volume">Volume da música</string>
+    <string name="astra_music_jojo">Música do tema JoJo</string>
+    <string name="astra_music_jojo_desc">Importe um MP3, OGG ou outro áudio compatível autorizado, como Il vento d’oro. A trilha do anime não vem no APK.</string>
+    <string name="astra_music_normal">Música do tema Normal</string>
+    <string name="astra_music_normal_desc">Usa a trilha ambiente original do Astra, a menos que você importe outra.</string>
+    <string name="astra_music_import">Importar</string>
+    <string name="astra_music_imported">Música importada com sucesso.</string>
+    <string name="astra_music_import_failed">Não foi possível importar este áudio.</string>
+</resources>

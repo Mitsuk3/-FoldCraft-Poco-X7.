@@ -55,6 +55,10 @@ enum class LauncherSettingTag {
     BACKGROUND_DK_SET,
     BACKGROUND_LIVE_RESET,
     BACKGROUND_LIVE_SET,
+    ASTRA_MUSIC_JOJO_SET,
+    ASTRA_MUSIC_JOJO_RESET,
+    ASTRA_MUSIC_NORMAL_SET,
+    ASTRA_MUSIC_NORMAL_RESET,
     CURSOR_RESET,
     CURSOR_SET,
     MENU_ICON_RESET,
@@ -62,6 +66,7 @@ enum class LauncherSettingTag {
 
     // 开关行
     SWITCH_AUTO_EXIT,
+    SWITCH_ASTRA_MUSIC,
     SWITCH_IGNORE_NOTCH,
     SWITCH_CLOSE_SKIN_MODEL,
     SWITCH_DISABLE_FULLSCREEN_INPUT,
@@ -77,6 +82,7 @@ enum class LauncherSettingTag {
 
     // SeekBar 行
     SEEKBAR_VIDEO_VOLUME,
+    SEEKBAR_ASTRA_MUSIC_VOLUME,
     SEEKBAR_ANIMATION_SPEED,
     SEEKBAR_COLOR_ALPHA,
     SEEKBAR_VIBRATION,
@@ -277,6 +283,37 @@ class LauncherSettingAdapter(
                 { prefs.getInt("videoBackgroundVolume", 100) },
                 LauncherSettingTag.SEEKBAR_VIDEO_VOLUME, "%",
                 R.string.settings_launcher_background_video_volume_desc,
+                group = SettingGroup.Background
+            ),
+            Row.SwitchRow(
+                R.string.astra_music_enabled,
+                { prefs.getBoolean("astra_music_enabled", true) },
+                LauncherSettingTag.SWITCH_ASTRA_MUSIC,
+                R.string.astra_music_desc,
+                group = SettingGroup.Background
+            ),
+            Row.SeekBarRow(
+                R.string.astra_music_volume, 100, 0,
+                { prefs.getInt("astra_music_volume", 25) },
+                LauncherSettingTag.SEEKBAR_ASTRA_MUSIC_VOLUME, "%",
+                group = SettingGroup.Background
+            ),
+            Row.ButtonRow(
+                R.string.astra_music_jojo,
+                listOf(
+                    Triple(0, R.string.astra_music_import, LauncherSettingTag.ASTRA_MUSIC_JOJO_SET),
+                    Triple(0, R.string.button_reset, LauncherSettingTag.ASTRA_MUSIC_JOJO_RESET)
+                ),
+                R.string.astra_music_jojo_desc,
+                group = SettingGroup.Background
+            ),
+            Row.ButtonRow(
+                R.string.astra_music_normal,
+                listOf(
+                    Triple(0, R.string.astra_music_import, LauncherSettingTag.ASTRA_MUSIC_NORMAL_SET),
+                    Triple(0, R.string.button_reset, LauncherSettingTag.ASTRA_MUSIC_NORMAL_RESET)
+                ),
+                R.string.astra_music_normal_desc,
                 group = SettingGroup.Background
             ),
             Row.ButtonRow(
