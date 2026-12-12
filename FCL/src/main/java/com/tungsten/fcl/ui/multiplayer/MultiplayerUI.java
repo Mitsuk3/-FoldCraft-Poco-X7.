@@ -132,10 +132,10 @@ public class MultiplayerUI extends FCLCommonUI implements View.OnClickListener, 
             }
             if (versionName == null)
                 versionName = "Unknown";
-            String link = NetworkUtils.withQuery("https://docs.hmcl.net/multiplayer/feedback.html", Map.of(
-                    "v", "v1",
-                    "launcher_version", versionName
-            ));
+            Map<String, String> parameters = new java.util.HashMap<>();
+            parameters.put("v", "v1");
+            parameters.put("launcher_version", versionName);
+            String link = NetworkUtils.withQuery("https://docs.hmcl.net/multiplayer/feedback.html", parameters);
             AndroidUtilKt.openLink(getContext(), link);
         }
         if (v == btnEasytier) {

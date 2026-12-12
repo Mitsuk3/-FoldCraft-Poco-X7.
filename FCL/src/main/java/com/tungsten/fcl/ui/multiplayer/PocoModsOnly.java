@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,7 +62,7 @@ final class PocoModsOnly {
         Set<String> unique = new HashSet<>();
         for (var e : required.entrySet()) {
             String name = e.getKey();
-            if (!name.matches("[A-Za-z0-9._ +()\\-]{1,200}") || !jar(Path.of(name))
+            if (!name.matches("[A-Za-z0-9._ +()\\-]{1,200}") || !jar(Paths.get(name))
                     || !unique.add(name.toLowerCase(Locale.ROOT)) || !e.getValue().matches("[0-9a-f]{64}"))
                 throw new IOException("Nome ou hash de mod inválido.");
         }
