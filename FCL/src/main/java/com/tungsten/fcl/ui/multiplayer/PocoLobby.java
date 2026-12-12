@@ -30,6 +30,45 @@ public final class PocoLobby {
     private static String nativePublished="";
     private static String nativePublishing="";
     private static long heartbeatGeneration;
+    private static long guestHeartbeatGeneration;
+    private static boolean guestHeartbeatRunning;
+
+    /** Refresh the private approved member's native target, never create a second room. */
+    public static void resolveP2PTarget(Activity a, String fallback, java.util.function.Consumer<String> done) {
+        String code=a.getIntent().getStringExtra("POCO_VOICE_CODE");
+        String member=a.getIntent().getStringExtra("POCO_VOICE_MEMBER");
+        if(code==null||member==null||!code.matches("[0-9]{5}")||!member.matches("[0-9a-f]{48}")){
+            done.accept(fallback);return;
+        }
+        async(a,"state",auth(new Room(code,member,"",false)),v->{
+            String target=v!=null&&v.optBoolean("approved")&&"p2p".equals(v.optString("mode"))
+                    ?v.optString("target"):"";
+            done.accept(target.isEmpty()?fallback:target);
+        },true);
+    }
+    public static void keepP2PGuestAlive(Activity a) {
+        if(guestHeartbeatRunning)return;
+        String code=a.getIntent().getStringExtra("POCO_VOICE_CODE");
+        String member=a.getIntent().getStringExtra("POCO_VOICE_MEMBER");
+        if(code==null||member==null||!code.matches("[0-9]{5}")||!member.matches("[0-9a-f]{48}"))return;
+        guestHeartbeatRunning=true;
+        guestHeartbeat(a,new Room(code,member,"",false),++guestHeartbeatGeneration);
+    }
+    public static void stopP2PGuestHeartbeat() {
+        guestHeartbeatGeneration++;
+        guestHeartbeatRunning=false;
+    }
+    private static void guestHeartbeat(Activity a,Room room,long generation) {
+        UI.postDelayed(()->{
+            if(generation!=guestHeartbeatGeneration)return;
+            if(!alive(a)||Terracotta.getMode()!=Terracotta.TerracottaMode.GUEST){
+                stopP2PGuestHeartbeat();return;
+            }
+            async(a,"state",auth(room),v->{
+                if(generation==guestHeartbeatGeneration)guestHeartbeat(a,room,generation);
+            },true);
+        },30000L);
+    }
     public static String displayInvite(Activity a,String fallback) {
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE");
         return code!=null&&code.matches("[0-9]{5}")?code:fallback;
@@ -276,7 +315,7 @@ public final class PocoLobby {
     public static boolean hasPeerSkins(){
         return peerSkins.length()>0;}
     public static void clearPeerSkins(){
-        peerSkins=new JSONArray();activeHost=null;voiceLaunch=null;nativePublished="";nativePublishing="";heartbeatGeneration++;}
+        peerSkins=new JSONArray();activeHost=null;voiceLaunch=null;nativePublished="";nativePublishing="";heartbeatGeneration++;stopP2PGuestHeartbeat();}
     public static void showGameLobby(Activity a){
         String code=a.getIntent().getStringExtra("POCO_LOBBY_CODE"),member=a.getIntent().getStringExtra("POCO_LOBBY_MEMBER");
         if(code==null||member==null){
@@ -320,7 +359,8 @@ public final class PocoLobby {
     }
     private static boolean currentHost(Activity a,long generation){
         return alive(a)&&generation==heartbeatGeneration
-            &&Terracotta.stateProperty().get() instanceof TerracottaState.HostOK;
+            &&(Terracotta.stateProperty().get() instanceof TerracottaState.HostOK
+                || (Terracotta.getMode()==Terracotta.TerracottaMode.HOST && Terracotta.isRecovering()));
     }
     private static void publishAttempt(Activity a,Room r,String nativeCode,long generation,int failures){
         if(!currentHost(a,generation)) {
@@ -335,7 +375,8 @@ public final class PocoLobby {
                 return;
             }
             nativePublishing="";nativePublished=nativeCode;
-            message(a,"Sala "+r.code+" pronta para entrar.");
+            if(Terracotta.stateProperty().get() instanceof TerracottaState.HostOK)
+                message(a,"Sala "+r.code+" pronta para entrar.");
             heartbeat(a,r,nativeCode,generation,0);
         },true);
     }
