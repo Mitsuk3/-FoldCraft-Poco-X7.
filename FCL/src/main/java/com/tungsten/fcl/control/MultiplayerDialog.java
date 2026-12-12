@@ -127,7 +127,8 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
     @Override
     public void onClick(View v) {
         if (v == logBtn) {
-            logDialog.setMessage(Terracotta.collectLogs());
+            // Automatic local diagnostic; existing export action remains available.
+            logDialog.setMessage(Terracotta.diagnostic(getContext()) + "\n\n" + Terracotta.collectLogs());
             logDialog.show();
         }
         if (v == negative) {
@@ -220,6 +221,7 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                                 Toast.makeText(getContext(), getContext().getString(R.string.terracotta_status_waiting_guest_prompt_invalid), Toast.LENGTH_SHORT).show();
                             } catch (Exception e) {
                                 Logging.LOG.log(Level.SEVERE, "MultiplayerDialog: setGuesting failed", e);
+                                Toast.makeText(getContext(), Terracotta.diagnostic(getContext()) + "\n" + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
                                 host.setEnabled(true);
                                 guest.setEnabled(true);
                                 Objects.requireNonNull(getParent().progressBar).setVisibility(View.GONE);
@@ -250,6 +252,7 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                                 Terracotta.setScanning(null, finalPlayer, nodeList);
                             } catch (Exception e) {
                                 Logging.LOG.log(Level.SEVERE, "MultiplayerDialog: setScanning failed", e);
+                                Toast.makeText(getContext(), Terracotta.diagnostic(getContext()) + "\n" + e.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
                                 host.setEnabled(true);
                                 guest.setEnabled(true);
                                 Objects.requireNonNull(getParent().progressBar).setVisibility(View.GONE);
@@ -668,7 +671,7 @@ public class MultiplayerDialog extends FCLDialog implements View.OnClickListener
                 Objects.requireNonNull(getParent().progressBar).setVisibility(View.VISIBLE);
             });
             export.setOnClickListener(v -> exportLogs(getContext()));
-            ((FCLTextView) findViewById(R.id.exception_text)).stringProperty().bind(Bindings.createStringBinding(() -> Terracotta.stateProperty().get() instanceof TerracottaState.Exception ? Terracotta.parseException(getContext(), (TerracottaState.Exception) Terracotta.stateProperty().get()) : "Unknown Error", Terracotta.stateProperty()));
+            ((FCLTextView) findViewById(R.id.exception_text)).stringProperty().bind(Bindings.createStringBinding(() -> Terracotta.stateProperty().get() instanceof TerracottaState.Exception ? Terracotta.parseException(getContext(), (TerracottaState.Exception) Terracotta.stateProperty().get()) + "\n" + Terracotta.diagnostic(getContext()) : "Unknown Error", Terracotta.stateProperty()));
             findViewById(R.id.export_text_sub).setSelected(true);
             findViewById(R.id.back_text_sub).setSelected(true);
         }
