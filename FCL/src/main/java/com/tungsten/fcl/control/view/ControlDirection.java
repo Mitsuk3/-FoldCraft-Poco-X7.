@@ -57,8 +57,9 @@ public class ControlDirection extends RelativeLayout implements CustomView {
     private final boolean displayMode;
     private Path boundaryPath;
     private final Paint boundaryPaint;
-    private final int screenWidth;
-    private final int screenHeight;
+    private int screenWidth;
+    private int screenHeight;
+    private int appliedDensity = -1;
 
     private static final double ANGLE_0 = 0;
     private static final double ANGLE_360 = 360;
@@ -238,6 +239,18 @@ public class ControlDirection extends RelativeLayout implements CustomView {
         });
     }
 
+    /** Reproject the saved layout onto the measured game area without changing saved coordinates. */
+    public void refreshDisplayGeometry(int width, int height) {
+        if (width <= 0 || height <= 0 || displayMode || menu == null) return;
+        int density = getResources().getDisplayMetrics().densityDpi;
+        if (screenWidth == width && screenHeight == height && appliedDensity == density) return;
+        screenWidth = width;
+        screenHeight = height;
+        appliedDensity = density;
+        cancelAllEvent();
+        notifyData();
+    }
+
     private void notifyData() {
         if (visibilityListener == null) {
             return;
@@ -268,7 +281,7 @@ public class ControlDirection extends RelativeLayout implements CustomView {
                     (int) (screenWidth * (getData().getBaseInfo().getPercentageWidth().getSize() / 1000f)) :
                     (int) (screenHeight * (getData().getBaseInfo().getPercentageWidth().getSize() / 1000f));
         }
-        return viewSize;
+        return displayMode ? viewSize : com.tungsten.fcllibrary.util.DpiGeometry.size(viewSize, Math.min(screenWidth, screenHeight));
     }
 
     private void refreshBaseInfo(ControlDirectionData data) {
@@ -608,8 +621,8 @@ public class ControlDirection extends RelativeLayout implements CustomView {
                     } else {
                         // 写回前记录撤销点：此刻数据仍是拖动前状态
                         menu.getViewManager().recordForUndo(getData());
-                        getData().getBaseInfo().setXPosition(Math.round((1000 * getX()) / (screenWidth - getSize())));
-                        getData().getBaseInfo().setYPosition(Math.round((1000 * getY()) / (screenHeight - getSize())));
+                        getData().getBaseInfo().setXPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(getX(), screenWidth, getSize()));
+                        getData().getBaseInfo().setYPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(getY(), screenHeight, getSize()));
                         menu.getViewManager().saveController();
                     }
                     menu.getViewManager().showEditBar(this);
@@ -774,8 +787,8 @@ public class ControlDirection extends RelativeLayout implements CustomView {
             baseInfo.getPercentageWidth().setSize(size);
             baseInfo.getPercentageHeight().setSize(size);
         }
-        baseInfo.setXPosition(Math.round((1000 * x) / (screenWidth - pixel)));
-        baseInfo.setYPosition(Math.round((1000 * y) / (screenHeight - pixel)));
+        baseInfo.setXPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(x, screenWidth, pixel));
+        baseInfo.setYPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(y, screenHeight, pixel));
         resizingSize = -1;
         notifyData();
         menu.getViewManager().saveController();

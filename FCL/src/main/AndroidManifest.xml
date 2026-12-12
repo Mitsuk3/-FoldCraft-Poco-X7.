@@ -119,7 +119,7 @@
         <activity
             android:name=".activity.JVMActivity"
             android:alwaysRetainTaskState="true"
-            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode|density|fontScale"
             android:launchMode="standard"
             android:screenOrientation="sensorLandscape" />
         <activity

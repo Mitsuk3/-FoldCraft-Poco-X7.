@@ -117,6 +117,7 @@ public class FCLActivity extends AppCompatActivity {
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        DisplayUtil.refreshDisplayMetrics(this);
         ThemeEngine.getInstance().applyFullscreen(getWindow(), ThemeEngine.getInstance().getTheme().isFullscreen());
     }
 }

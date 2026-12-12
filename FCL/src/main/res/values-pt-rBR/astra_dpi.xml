@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_dpi_label">DPI personalizada</string>
+    <string name="astra_dpi_edit">Alterar</string>
+    <string name="astra_dpi_desc">0 acompanha a densidade do Android. A DPI altera a interface e os controles, não a resolução do Minecraft.</string>
+    <string name="astra_dpi_hint">Densidade do sistema: %1$d DPI. Digite 0 para automático ou 120–960 para personalizada.</string>
+    <string name="astra_dpi_invalid">Digite 0 ou um número entre 120 e 960.</string>
+</resources>

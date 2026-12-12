@@ -1779,6 +1779,18 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         }
     }
 
+    public void refreshControlGeometry() {
+        if (baseLayout == null || baseLayout.getWidth() <= 0 || baseLayout.getHeight() <= 0) return;
+        int w = baseLayout.getWidth();
+        int h = baseLayout.getHeight();
+        for (int i = 0; i < baseLayout.getChildCount(); i++) {
+            View child = baseLayout.getChildAt(i);
+            if (child instanceof com.tungsten.fcl.control.view.ControlButton button) button.refreshDisplayGeometry(w, h);
+            else if (child instanceof com.tungsten.fcl.control.view.ControlDirection direction) direction.refreshDisplayGeometry(w, h);
+        }
+        if (touchControllerInputView != null) touchControllerInputView.setSize(w, h);
+    }
+
     public void refreshHotbarGeometry() {
         if (gameItemBar != null) gameItemBar.refreshGeometry();
     }

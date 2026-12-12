@@ -97,6 +97,34 @@ public class LauncherSettingPage extends FCLPage implements LauncherSettingAdapt
     @Override
     public void onButtonClick(LauncherSettingTag tag) {
         switch (tag) {
+            case CUSTOM_DPI: {
+                android.widget.EditText input = new android.widget.EditText(getContext());
+                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                input.setSingleLine(true);
+                int custom = UiScale.getCustomDpi(getContext());
+                input.setText(String.valueOf(custom));
+                input.setSelectAllOnFocus(true);
+                androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(getContext())
+                        .setTitle(R.string.astra_dpi_label)
+                        .setMessage(getContext().getString(R.string.astra_dpi_hint, UiScale.systemDpi(getContext())))
+                        .setView(input)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .create();
+                dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+                    try {
+                        int dpi = Integer.parseInt(input.getText().toString().trim());
+                        if (!com.tungsten.fcllibrary.util.DpiGeometry.validCustom(dpi)) throw new NumberFormatException();
+                        UiScale.setCustomDpi(getContext(), dpi);
+                        dialog.dismiss();
+                        getActivity().recreate();
+                    } catch (NumberFormatException ex) {
+                        input.setError(getContext().getString(R.string.astra_dpi_invalid));
+                    }
+                }));
+                dialog.show();
+                break;
+            }
             case CHECK_UPDATE:
                 if (!UpdateChecker.getInstance().isChecking()) {
                     UpdateChecker.getInstance().checkManually(getContext()).whenComplete(Schedulers.androidUIThread(), e -> {
@@ -448,7 +476,7 @@ public class LauncherSettingPage extends FCLPage implements LauncherSettingAdapt
                 break;
             case SPINNER_UI_SCALE:
                 int uiScale = UiScale.SCALES[position];
-                if (uiScale == UiScale.getScale(getContext())) return;
+                if (uiScale == UiScale.getScale(getContext()) && UiScale.getCustomDpi(getContext()) == 0) return;
                 UiScale.setScale(getContext(), uiScale);
                 // 立即生效：重建 Activity 重新走 attachBaseContext 应用新缩放
                 getActivity().recreate();

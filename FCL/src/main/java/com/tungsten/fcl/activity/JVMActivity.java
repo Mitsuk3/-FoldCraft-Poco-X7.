@@ -164,6 +164,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         // onConfigurationChanged 等回调期窗口尺寸尚未稳定(还是过渡值),letterbox 以布局结果为准;
         // 对比基准与计算基准同为 TextureView 父容器实测尺寸,保证输入换算与显示区域同源
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            if (menu instanceof GameMenu gm) gm.refreshControlGeometry();
             if (!FCLBridge.FORCE_RESOLUTION) {
                 return;
             }
@@ -527,6 +528,7 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (menu instanceof GameMenu gm) gm.getBaseLayout().post(() -> { gm.refreshControlGeometry(); gm.refreshHotbarGeometry(); });
         // 窗口尺寸变化(分屏、小窗、折叠屏等)后恢复渲染状态:buffer 与窗口事件按新视图尺寸重发,
         // 强制分辨率 letterbox 由布局回调按稳定后的窗口尺寸重算(回调期 decorView 尺寸尚未稳定)
         if (textureView != null && textureView.getSurfaceTexture() != null) {

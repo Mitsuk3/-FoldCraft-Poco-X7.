@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="astra_dpi_label">Custom DPI</string>
+    <string name="astra_dpi_edit">Change</string>
+    <string name="astra_dpi_desc">0 follows Android density. Custom DPI changes the launcher and control overlay, not Minecraft resolution.</string>
+    <string name="astra_dpi_hint">System density: %1$d DPI. Enter 0 for automatic or 120–960 for custom density.</string>
+    <string name="astra_dpi_invalid">Enter 0 or a number from 120 to 960.</string>
+</resources>

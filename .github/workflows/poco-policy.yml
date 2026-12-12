@@ -8,6 +8,7 @@ on:
       - 'FCL/src/main/java/com/tungsten/fcl/control/view/HotbarGeometry.java'
       - 'FCL/src/main/java/com/tungsten/fcl/control/view/PointerGeometry.java'
       - 'FCL/src/main/java/com/tungsten/fcl/upgrade/PocoModUpdatePolicy.java'
+      - 'FCL/src/main/java/com/tungsten/fcllibrary/util/DpiGeometry.java'
       - 'tests/poco/**'
       - '.github/workflows/poco-policy.yml'
   workflow_dispatch:
@@ -35,3 +36,6 @@ jobs:
 
           javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/upgrade/PocoModUpdatePolicy.java tests/poco/PocoModUpdatePolicyTest.java
           java -cp /tmp/poco-test com.tungsten.fcl.upgrade.PocoModUpdatePolicyTest
+
+          javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcllibrary/util/DpiGeometry.java tests/poco/DpiGeometryTest.java
+          java -cp /tmp/poco-test com.tungsten.fcllibrary.util.DpiGeometryTest

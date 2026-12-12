@@ -64,8 +64,9 @@ public class ControlButton extends AppCompatButton implements CustomView {
     private final GameMenu menu;
     private Path boundaryPath;
     private final Paint boundaryPaint;
-    private final int screenWidth;
-    private final int screenHeight;
+    private int screenWidth;
+    private int screenHeight;
+    private int appliedDensity = -1;
     private int cursorMode;
 
     private BooleanProperty visibilityProperty;
@@ -200,6 +201,18 @@ public class ControlButton extends AppCompatButton implements CustomView {
         });
     }
 
+    /** Reproject the saved layout onto the measured game area without changing saved coordinates. */
+    public void refreshDisplayGeometry(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        int density = getResources().getDisplayMetrics().densityDpi;
+        if (screenWidth == width && screenHeight == height && appliedDensity == density) return;
+        screenWidth = width;
+        screenHeight = height;
+        appliedDensity = density;
+        cancelAllEvent();
+        notifyData();
+    }
+
     private void notifyData() {
         if (visibilityListener == null) {
             return;
@@ -231,16 +244,18 @@ public class ControlButton extends AppCompatButton implements CustomView {
                     (int) (screenHeight * (data.getBaseInfo().getPercentageHeight().getSize() / 1000f));
         }
         ViewGroup.LayoutParams layoutParams = getLayoutParams();
-        layoutParams.width = width;
-        layoutParams.height = height;
+        int safeWidth = com.tungsten.fcllibrary.util.DpiGeometry.size(width, screenWidth);
+        int safeHeight = com.tungsten.fcllibrary.util.DpiGeometry.size(height, screenHeight);
+        layoutParams.width = safeWidth;
+        layoutParams.height = safeHeight;
         setLayoutParams(layoutParams);
 
         // Position
         post(() -> {
             int x;
             int y;
-            x = Math.round((screenWidth - width) * (data.getBaseInfo().getXPosition() / 1000f));
-            y = Math.round((screenHeight - height) * (data.getBaseInfo().getYPosition() / 1000f));
+            x = com.tungsten.fcllibrary.util.DpiGeometry.position(screenWidth, safeWidth, data.getBaseInfo().getXPosition());
+            y = com.tungsten.fcllibrary.util.DpiGeometry.position(screenHeight, safeHeight, data.getBaseInfo().getYPosition());
             setX(x);
             setY(y);
         });
@@ -457,8 +472,8 @@ public class ControlButton extends AppCompatButton implements CustomView {
                     } else {
                         // 写回前记录撤销点：此刻数据仍是拖动前状态
                         menu.getViewManager().recordForUndo(getData());
-                        getData().getBaseInfo().setXPosition(Math.round((1000 * getX()) / (screenWidth - getMeasuredWidth())));
-                        getData().getBaseInfo().setYPosition(Math.round((1000 * getY()) / (screenHeight - getMeasuredHeight())));
+                        getData().getBaseInfo().setXPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(getX(), screenWidth, getMeasuredWidth()));
+                        getData().getBaseInfo().setYPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(getY(), screenHeight, getMeasuredHeight()));
                         menu.getViewManager().saveController();
                     }
                     menu.getViewManager().showEditBar(this);
@@ -595,8 +610,8 @@ public class ControlButton extends AppCompatButton implements CustomView {
             baseInfo.getPercentageWidth().setSize(pixelToPermille(width, baseInfo.getPercentageWidth().getReference()));
             baseInfo.getPercentageHeight().setSize(pixelToPermille(height, baseInfo.getPercentageHeight().getReference()));
         }
-        baseInfo.setXPosition(Math.round((1000 * x) / (screenWidth - width)));
-        baseInfo.setYPosition(Math.round((1000 * y) / (screenHeight - height)));
+        baseInfo.setXPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(x, screenWidth, width));
+        baseInfo.setYPosition(com.tungsten.fcllibrary.util.DpiGeometry.permille(y, screenHeight, height));
         notifyData();
         menu.getViewManager().saveController();
     }

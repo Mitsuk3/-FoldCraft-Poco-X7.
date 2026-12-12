@@ -32,6 +32,7 @@ import com.tungsten.fcllibrary.util.UiScale
 enum class LauncherSettingTag {
     // 按钮行
     CHECK_UPDATE,
+    CUSTOM_DPI,
     SHOW_CHANGELOG,
     EXPORT_LOG,
     REQUEST_AUDIO,
@@ -162,6 +163,11 @@ class LauncherSettingAdapter(
                 R.string.settings_launcher_ui_scale, uiScaleList,
                 UiScale.positionOf(UiScale.getScale(context)), LauncherSettingTag.SPINNER_UI_SCALE,
                 R.string.settings_launcher_ui_scale_desc,
+            ),
+            Row.ButtonRow(
+                R.string.astra_dpi_label,
+                listOf(Triple(0, R.string.astra_dpi_edit, LauncherSettingTag.CUSTOM_DPI)),
+                R.string.astra_dpi_desc,
             ),
             Row.ButtonRow(
                 R.string.settings_launcher_upgrade,
