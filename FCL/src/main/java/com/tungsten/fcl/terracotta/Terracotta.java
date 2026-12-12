@@ -103,8 +103,8 @@ public class Terracotta {
         if (a == null || a.isFinishing() || a.isDestroyed() || mode == null
                 || recovering || attempts >= 3) return;
         if (mode == TerracottaMode.GUEST && sessionRoom == null) return;
-        // Never retry a revoked/denied VPN permission.
-        if (VpnService.prepare(a) != null) return;
+        // Explicit permission denial/revocation clears mode and cancels retries.
+        // Initial discovery may fail before Android ever requests VPN permission.
         recovering = true;
         int token = recoveryGeneration;
         int attempt = ++attempts;
@@ -138,7 +138,7 @@ public class Terracotta {
 
     private static void resumeTunnel(FCLActivity a, int token, List<String> nodes, int polls) {
         if (token != recoveryGeneration || !recovering) return;
-        if (a.isFinishing() || a.isDestroyed() || VpnService.prepare(a) != null) {
+        if (a.isFinishing() || a.isDestroyed()) {
             cancelRecovery();
             return;
         }
@@ -159,7 +159,7 @@ public class Terracotta {
     private static void startRecoveredTunnel(int token, List<String> nodes, String target) {
         if (token != recoveryGeneration || !recovering) return;
         FCLActivity a = currentActivity.get();
-        if (a == null || a.isFinishing() || a.isDestroyed() || VpnService.prepare(a) != null) {
+        if (a == null || a.isFinishing() || a.isDestroyed()) {
             cancelRecovery();
             return;
         }
@@ -391,9 +391,22 @@ public class Terracotta {
     }
 
     private static void startTerracottaVpn(FCLActivity context) {
+        final TerracottaAndroidAPI.VpnServiceRequest original;
+        try { original = TerracottaAndroidAPI.getPendingVpnServiceRequest(); }
+        catch (IllegalStateException ignored) { return; }
         Intent intent = VpnService.prepare(context);
         if (intent != null) {
             context.startActivityForResult(intent, result -> {
+                try {
+                    if (TerracottaAndroidAPI.getPendingVpnServiceRequest() != original) {
+                        // An explicit denial must also cancel a newer pending retry.
+                        if (result.getResultCode() != Activity.RESULT_OK) setWaiting(context, true);
+                        return;
+                    }
+                } catch (IllegalStateException ignored) {
+                    if (result.getResultCode() != Activity.RESULT_OK) setWaiting(context, true);
+                    return;
+                }
                 if (result.getResultCode() == Activity.RESULT_OK && mode != null) {
                     try {
                         Intent vpnIntent = new Intent(context, TerracottaVPNService.class).setAction(TerracottaVPNService.ACTION_START);
@@ -417,7 +430,8 @@ public class Terracotta {
     private static void stopTerracottaVpn(Context context) {
         if (TerracottaVPNService.isRunning()) {
             Intent intent = new Intent(context, TerracottaVPNService.class).setAction(TerracottaVPNService.ACTION_STOP);
-            context.startService(intent);
+            try { context.startService(intent); }
+            catch (RuntimeException e) { context.stopService(intent); }
         }
     }
 
@@ -425,7 +439,10 @@ public class Terracotta {
         Intent intent = new Intent(context, TerracottaVPNService.class);
         intent.setAction(TerracottaVPNService.ACTION_UPDATE_STATE);
         intent.putExtra(TerracottaVPNService.EXTRA_STATE_TEXT, stateText);
-        if (TerracottaVPNService.isRunning()) context.startService(intent);
+        if (TerracottaVPNService.isRunning()) {
+            try { context.startService(intent); }
+            catch (RuntimeException e) { Logging.LOG.log(Level.WARNING, "VPN notification update failed", e); }
+        }
     }
 
     private static void compareAndSet(TerracottaState.Ready previous, TerracottaState.Ready next) {
