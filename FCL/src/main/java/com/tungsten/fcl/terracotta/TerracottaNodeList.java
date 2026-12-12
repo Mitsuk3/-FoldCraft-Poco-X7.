@@ -69,57 +69,48 @@ public final class TerracottaNodeList {
         }
     }
 
-    private static volatile List<URI> list;
+    private static volatile List<URI> list = java.util.Collections.emptyList();
+    private static long nextRefresh;
+    private static volatile String status = "Lista ainda não consultada";
+
+    public static String diagnostic() { return status; }
 
     public static List<URI> fetch() {
-        List<URI> local = TerracottaNodeList.list;
-        if (local != null) {
-            return local;
-        }
-
         synchronized (TerracottaNodeList.class) {
-            local = TerracottaNodeList.list;
-            if (local != null) {
-                return local;
-            }
-
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now < nextRefresh) return list;
             try {
                 List<TerracottaNode> nodes = HttpRequest.GET(NODE_LIST_URL)
                         .getJson(JsonUtils.listTypeOf(TerracottaNode.class));
-
-                if (nodes == null) {
-                    local = List.of();
-                    LOG.log(Level.INFO, "No available Terracotta nodes found");
-                } else {
-                    List<URI> tmp = nodes.stream()
+                List<URI> valid = nodes == null ? java.util.Collections.emptyList() :
+                        nodes.stream()
                             .filter(node -> {
-                                if (node == null)
-                                    return false;
-
-                                try {
-                                    node.validate();
-                                } catch (Exception e) {
-                                    LOG.log(Level.WARNING, "Invalid terracotta node: " + node, e);
-                                    return false;
-                                }
-
+                                if (node == null) return false;
+                                try { node.validate(); }
+                                catch (Exception e) { return false; }
                                 return StringUtils.isBlank(node.region())
                                         || (RegionUtils.isChinaMainlandMachine()
                                         == "CN".equalsIgnoreCase(node.region()));
                             })
                             .map(node -> URI.create(node.url()))
-                            .collect(Collectors.toList());
-
-                    local = List.copyOf(tmp);
-                    LOG.log(Level.INFO, "Terracotta node list: " + local);
+                            .filter(uri -> uri.getScheme() != null && uri.getHost() != null
+                                    && uri.getUserInfo() == null)
+                            .distinct().collect(Collectors.toList());
+                if (!valid.isEmpty()) {
+                    list = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(valid));
+                    nextRefresh = now + 300000L;
+                    status = "Lista oficial: " + list.size() + " nós";
+                    return list;
                 }
+                status = "Lista oficial vazia; usando alternativas disponíveis";
             } catch (Exception e) {
+                status = "Lista oficial indisponível (" + e.getClass().getSimpleName() + ")";
                 LOG.log(Level.WARNING, "Failed to fetch terracotta node list", e);
-                local = List.of();
             }
-
-            TerracottaNodeList.list = local;
-            return local;
+            // Never cache a failed/empty download for the entire process.
+            nextRefresh = android.os.SystemClock.elapsedRealtime() + 5000L;
+            status += list.isEmpty() ? "; nós padrão do EasyTier" : "; cache anterior: " + list.size();
+            return list;
         }
     }
 
