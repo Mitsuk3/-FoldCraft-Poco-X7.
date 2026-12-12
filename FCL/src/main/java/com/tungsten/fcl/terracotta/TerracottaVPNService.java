@@ -78,7 +78,7 @@ public class TerracottaVPNService extends VpnService {
                 Notification n = buildVpnNotification();
                 notificationManager.notify(VPN_NOTIFICATION_ID, n);
             }
-            return Service.START_STICKY;
+            return Service.START_NOT_STICKY;
         }
 
         boolean fromDelete = intent != null && intent.getBooleanExtra(EXTRA_FROM_DELETE, false);
@@ -92,7 +92,7 @@ public class TerracottaVPNService extends VpnService {
             if (notification == null)
                 return Service.START_NOT_STICKY;
             startForeground(VPN_NOTIFICATION_ID, notification);
-            return Service.START_STICKY;
+            return Service.START_NOT_STICKY;
         }
 
         if (!ACTION_START.equals(action)) {
@@ -150,8 +150,8 @@ public class TerracottaVPNService extends VpnService {
         Log.d(TAG, "onDestroy(): vpn service finished");
         boolean unexpected = !isStopping && running;
         isStopping = true;
-        if (unexpected) Terracotta.setWaiting(this, false);
         cleanup();
+        if (unexpected) Terracotta.onVpnServiceLost();
         super.onDestroy();
     }
 
