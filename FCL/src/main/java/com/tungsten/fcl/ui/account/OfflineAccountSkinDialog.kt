@@ -63,6 +63,21 @@ class OfflineAccountSkinDialog(context: Context, private val accountListItem: Ac
             binding.capePathText.string = skin.localCapePath()
         }
         refreshModelRadio()
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) {
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.root, 3)
+            com.tungsten.fcl.ui.AstraJojo37.textTree(binding.root)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.skinView, 2)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.scrollview, 0)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.skinPathText, 0)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.capePathText, 0)
+            com.tungsten.fcl.ui.AstraJojo37.choice(binding.modelClassic)
+            com.tungsten.fcl.ui.AstraJojo37.choice(binding.modelSlim)
+            com.tungsten.fcl.ui.AstraJojo37.button(binding.positive, true)
+            com.tungsten.fcl.ui.AstraJojo37.button(binding.negative, false)
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.title, true)
+            binding.title.textSize = 22f
+            binding.title.setTextColor(com.tungsten.fcl.ui.AstraJojo37.GOLD)
+        }
     }
 
     override fun show() {
@@ -75,6 +90,9 @@ class OfflineAccountSkinDialog(context: Context, private val accountListItem: Ac
         }
         window?.setLayout(width * 2 / 3, height)
         super.show()
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) {
+            window?.setLayout((width * .94f).toInt(), (getScreenHeight() * .94f).toInt())
+        }
         binding.skinView.onResume()
         refreshSkin()
     }

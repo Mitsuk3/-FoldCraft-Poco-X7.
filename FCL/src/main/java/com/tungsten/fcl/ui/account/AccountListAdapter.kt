@@ -49,6 +49,13 @@ class AccountListAdapter(
         val item = list[position]
         val binding = ItemAccountBinding.bind(holder.itemView)
         binding.radio.isChecked = item.account == Accounts.getSelectedAccount()
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) {
+            com.tungsten.fcl.ui.AstraJojo37.row(binding.root.findViewById<View>(R.id.parent), binding.radio.isChecked)
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.name, true)
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.type, false)
+            binding.name.textSize = 17f
+            binding.type.textSize = 12f
+        }
         binding.avatar.imageProperty().unbind()
         binding.avatar.imageProperty().bind(item.image)
         binding.name.stringProperty().unbind()

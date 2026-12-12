@@ -52,6 +52,12 @@ class EditableControllerListAdapter(
         } else {
             context.getDrawable(R.drawable.bg_container_transparent_clickable)
         }
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) {
+            com.tungsten.fcl.ui.AstraJojo37.row(holder.parent, controller == getSelected())
+            com.tungsten.fcl.ui.AstraJojo37.label(holder.name,true)
+            com.tungsten.fcl.ui.AstraJojo37.label(holder.version,false)
+            holder.name.textSize=16f
+        }
         holder.name.text = controller.name
         holder.version.text = controller.version
         holder.parent.setOnClickListener { onSelect(controller) }

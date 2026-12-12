@@ -127,6 +127,7 @@ public class ModListPage extends FCLPage implements ManageUI.VersionLoadable, Vi
     private int loadGeneration = 0;
 
     private FCLTextView warningText;
+    private android.widget.TextView jojoModStats;
     private ScrollView left;
     private CoordinatorLayout right;
     private FCLEditText searchBar;
@@ -186,6 +187,7 @@ public class ModListPage extends FCLPage implements ManageUI.VersionLoadable, Vi
         recyclerView = findViewById(R.id.list);
         enabled = findViewById(R.id.enabled);
         disabled = findViewById(R.id.disabled);
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(getContext())) setupJojoMods();
 
         addButton.setOnClickListener(this);
         checkUpdateAllButton.setOnClickListener(this);
@@ -235,6 +237,24 @@ public class ModListPage extends FCLPage implements ManageUI.VersionLoadable, Vi
                 refresh();
             }
         });
+    }
+
+    private void setupJojoMods() {
+        com.tungsten.fcl.ui.AstraJojo37.panel(getContentView(),3);
+        com.tungsten.fcl.ui.AstraJojo37.rightSidebar(left,right);
+        com.tungsten.fcl.ui.AstraJojo37.panel(left,0);
+        com.tungsten.fcl.ui.AstraJojo37.panel(right,0);
+        android.view.ViewGroup menu=(android.view.ViewGroup)left.getChildAt(0);
+        jojoModStats=com.tungsten.fcl.ui.AstraJojo37.heading(getContext(),"Gerenciar mods",18);
+        menu.addView(jojoModStats,0);
+        com.tungsten.fcl.ui.AstraJojo37.textTree(left);
+        com.tungsten.fcl.ui.AstraJojo37.choice(enabled);
+        com.tungsten.fcl.ui.AstraJojo37.choice(disabled);
+        for(View v:new View[]{addButton,checkUpdateAllButton,checkUpdateButton,refreshButton,sortButton,deleteButton,selectAllButton,selectInvertButton,cancelButton})
+            com.tungsten.fcl.ui.AstraJojo37.button(v,v==checkUpdateAllButton||v==checkUpdateButton);
+        com.tungsten.fcl.ui.AstraJojo37.panel(searchBar,0);
+        searchBar.setTextColor(com.tungsten.fcl.ui.AstraJojo37.WHITE);
+        searchBar.setHintTextColor(com.tungsten.fcl.ui.AstraJojo37.MUTED);
     }
 
     @Override
@@ -810,6 +830,7 @@ public class ModListPage extends FCLPage implements ManageUI.VersionLoadable, Vi
         long activeCount = allMods.stream().filter(modInfoObject -> modInfoObject.getModInfo().isActive()).count();
         enabled.setText(getContext().getString(R.string.enabled) + " (" + activeCount + ")");
         disabled.setText(getContext().getString(R.string.disabled) + " (" + (allMods.size() - activeCount) + ")");
+        if(jojoModStats!=null)jojoModStats.setText("Status dos mods\n"+allMods.size()+" instalados  •  "+activeCount+" ativos\n"+(versionId==null?"":versionId));
     }
 
     public static class ModInfoObject {

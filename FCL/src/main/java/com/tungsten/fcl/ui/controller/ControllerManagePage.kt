@@ -83,6 +83,18 @@ class ControllerManagePage(context: Context, id: Int) :
 
         refreshInfo()
 
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) {
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.root,3)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.controllerList.parent as View,0)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.infoLayout,0)
+            com.tungsten.fcl.ui.AstraJojo37.textTree(binding.root)
+            listOf(binding.importController,binding.createController,binding.downloadController,binding.upload,binding.share,binding.copyController,binding.editInfo).forEach {
+                com.tungsten.fcl.ui.AstraJojo37.button(it,false)
+            }
+            com.tungsten.fcl.ui.AstraJojo37.button(binding.editController,true)
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.name,true)
+            binding.name.textSize=22f
+        }
         binding.progress.visibility = View.GONE
     }
 

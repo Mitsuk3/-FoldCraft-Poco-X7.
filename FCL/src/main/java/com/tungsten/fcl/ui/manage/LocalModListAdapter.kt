@@ -243,6 +243,15 @@ class LocalModListAdapter(
                     ), intArrayOf(ThemeEngine.getInstance().getTheme().getColor())
                 )
             }
+            if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) com.tungsten.fcl.ui.AstraJojo37.row(binding.parent,selectedItemsProperty.contains(modInfoObject))
+        }
+        if (com.tungsten.fcl.ui.AstraJojo37.enabled(context)) {
+            com.tungsten.fcl.ui.AstraJojo37.row(binding.parent,selectedItemsProperty.contains(modInfoObject))
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.name,true)
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.description,false)
+            com.tungsten.fcl.ui.AstraJojo37.panel(binding.tag,0)
+            com.tungsten.fcl.ui.AstraJojo37.label(binding.tag,false)
+            binding.name.textSize=16f
         }
         //必须先清除Listener
         binding.check.setOnCheckedChangeListener(null)
