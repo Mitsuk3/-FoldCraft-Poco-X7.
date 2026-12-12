@@ -42,7 +42,7 @@ public class TerracottaVPNService extends VpnService {
 
     private ParcelFileDescriptor vpnInterface;
 
-    private static boolean running = false;
+    private static volatile boolean running = false;
 
     public static boolean isRunning() {
         return running;
@@ -50,8 +50,6 @@ public class TerracottaVPNService extends VpnService {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        running = true;
-
         String action = intent != null ? intent.getAction() : null;
         Log.d(TAG, "onStartCommand, action = " + action);
 
@@ -68,6 +66,10 @@ public class TerracottaVPNService extends VpnService {
         }
 
         if (ACTION_UPDATE_STATE.equals(action)) {
+            if (!running || isStopping || vpnInterface == null) {
+                if (!running) stopSelf();
+                return Service.START_NOT_STICKY;
+            }
             if (intent.hasExtra(EXTRA_STATE_TEXT)) {
                 currentStateText = intent.getStringExtra(EXTRA_STATE_TEXT);
             }
@@ -81,7 +83,7 @@ public class TerracottaVPNService extends VpnService {
 
         boolean fromDelete = intent != null && intent.getBooleanExtra(EXTRA_FROM_DELETE, false);
 
-        if (ACTION_REPOST.equals(action) && fromDelete && !isStopping) {
+        if (ACTION_REPOST.equals(action) && fromDelete && running && vpnInterface != null && !isStopping) {
             Log.d(TAG, "Repost VPN notification after user cleared it.");
             if (intent.hasExtra(EXTRA_STATE_TEXT)) {
                 currentStateText = intent.getStringExtra(EXTRA_STATE_TEXT);
@@ -93,26 +95,44 @@ public class TerracottaVPNService extends VpnService {
             return Service.START_STICKY;
         }
 
+        if (!ACTION_START.equals(action)) {
+            if (!running) stopSelf();
+            return Service.START_NOT_STICKY;
+        }
+        TerracottaAndroidAPI.VpnServiceRequest request;
+        try {
+            request = TerracottaAndroidAPI.getPendingVpnServiceRequest();
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "No pending VPN request; ignoring stale start");
+            if (!running) { isStopping = true; stopSelf(); }
+            return Service.START_NOT_STICKY;
+        }
         isStopping = false;
-
         createNotificationChannelIfNeeded();
 
-        Notification notification = buildVpnNotification();
-        if (notification == null)
-            return Service.START_NOT_STICKY;
-        startForeground(VPN_NOTIFICATION_ID, notification);
-
-        Builder vpnBuilder = new Builder().setSession("Terracotta Connection");
-
         try {
-            vpnBuilder.addDisallowedApplication(getPackageName());
-        } catch (PackageManager.NameNotFoundException ignored) {
+            Notification notification = buildVpnNotification();
+            if (notification == null) throw new IllegalStateException("Missing VPN mode");
+            startForeground(VPN_NOTIFICATION_ID, notification);
+            Builder vpnBuilder = new Builder().setSession("Terracotta Connection");
+            try {
+                vpnBuilder.addDisallowedApplication(getPackageName());
+            } catch (PackageManager.NameNotFoundException ignored) {}
+            ParcelFileDescriptor previous = vpnInterface;
+            vpnInterface = request.startVpnService(vpnBuilder);
+            running = true;
+            if (previous != null && previous != vpnInterface) {
+                try { previous.close(); } catch (IOException ignored) {}
+            }
+        } catch (RuntimeException e) {
+            request.reject();
+            Log.e(TAG, "VPN initialization failed", e);
+            isStopping = true;
+            cleanup();
+            stopForeground(true);
+            stopSelf();
         }
-
-        TerracottaAndroidAPI.VpnServiceRequest request = TerracottaAndroidAPI.getPendingVpnServiceRequest();
-        vpnInterface = request.startVpnService(vpnBuilder);
-
-        return Service.START_STICKY;
+        return Service.START_NOT_STICKY;
     }
 
     @Override
@@ -128,8 +148,9 @@ public class TerracottaVPNService extends VpnService {
     @Override
     public void onDestroy() {
         Log.d(TAG, "onDestroy(): vpn service finished");
+        boolean unexpected = !isStopping && running;
         isStopping = true;
-        Terracotta.setWaiting(this, false);
+        if (unexpected) Terracotta.setWaiting(this, false);
         cleanup();
         super.onDestroy();
     }
