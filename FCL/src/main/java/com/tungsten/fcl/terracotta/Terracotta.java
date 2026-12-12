@@ -45,7 +45,7 @@ public class Terracotta {
 
     private static boolean initialized = false;
     private static TerracottaAndroidAPI.Metadata metadata = null;
-    private static TerracottaMode mode = null;
+    private static volatile TerracottaMode mode = null;
     private static InvalidationListener notificationListener = null;
     private static final android.os.Handler UI = new android.os.Handler(android.os.Looper.getMainLooper());
     private static java.lang.ref.WeakReference<FCLActivity> currentActivity = new java.lang.ref.WeakReference<>(null);
@@ -56,7 +56,16 @@ public class Terracotta {
     private static String sessionRoom, sessionPlayer;
     private static volatile String diagnostic = "P2P aguardando conexão";
 
-    public static boolean isRecovering() { return recovering; }
+    public static boolean isRecovering() {
+        return recovering || (mode != null && attempts > 0 &&
+                !(attempts >= 3 && stateProperty().get() instanceof TerracottaState.Exception));
+    }
+    static void onVpnServiceLost() {
+        UI.post(() -> {
+            diagnostic = "VPN encerrada inesperadamente";
+            retryTunnel();
+        });
+    }
     public static String diagnostic(Context context) {
         String network = "indisponível";
         try {
@@ -81,6 +90,7 @@ public class Terracotta {
         sessionRoom = null;
         sessionPlayer = null;
         mode = null;
+        com.tungsten.fcl.ui.multiplayer.PocoLobby.stopP2PGuestHeartbeat();
     }
 
     private static void rejectPendingVpn() {
@@ -138,15 +148,35 @@ public class Terracotta {
             UI.postDelayed(() -> resumeTunnel(a, token, nodes, polls + 1), 200);
             return;
         }
+        if (mode == TerracottaMode.GUEST) {
+            com.tungsten.fcl.ui.multiplayer.PocoLobby.resolveP2PTarget(a, sessionRoom,
+                    target -> startRecoveredTunnel(token, nodes, target));
+        } else {
+            startRecoveredTunnel(token, nodes, sessionRoom);
+        }
+    }
+
+    private static void startRecoveredTunnel(int token, List<String> nodes, String target) {
+        if (token != recoveryGeneration || !recovering) return;
+        FCLActivity a = currentActivity.get();
+        if (a == null || a.isFinishing() || a.isDestroyed() || VpnService.prepare(a) != null) {
+            cancelRecovery();
+            return;
+        }
+        if (!(stateProperty().get() instanceof TerracottaState.Waiting)) {
+            recoveryFailed(token, "estado do túnel mudou");
+            return;
+        }
         try {
             List<String> extra = nodes.isEmpty() ? null : nodes;
             if (mode == TerracottaMode.HOST) {
                 TerracottaAndroidAPI.setScanning(sessionRoom, sessionPlayer, extra);
-            } else if (!TerracottaAndroidAPI.setGuesting(sessionRoom, sessionPlayer, extra)) {
+            } else if (!TerracottaAndroidAPI.setGuesting(target, sessionPlayer, extra)) {
                 recovering = false;
                 diagnostic = "Convite P2P inválido";
                 return;
             }
+            if (mode == TerracottaMode.GUEST) sessionRoom = target;
             recovering = false;
         } catch (RuntimeException e) {
             recoveryFailed(token, e.getClass().getSimpleName());
@@ -213,6 +243,8 @@ public class Terracotta {
                 attempts = 0;
                 recovering = false;
                 diagnostic = "Túnel P2P conectado (convidado)";
+                FCLActivity a = currentActivity.get();
+                if (a != null) com.tungsten.fcl.ui.multiplayer.PocoLobby.keepP2PGuestAlive(a);
             } else if (newState instanceof TerracottaState.Exception) {
                 TerracottaState.Exception.Type type = ((TerracottaState.Exception) newState).getType();
                 diagnostic = "Terracotta/EasyTier: " + type.name();
@@ -363,8 +395,13 @@ public class Terracotta {
         if (intent != null) {
             context.startActivityForResult(intent, result -> {
                 if (result.getResultCode() == Activity.RESULT_OK && mode != null) {
-                    Intent vpnIntent = new Intent(context, TerracottaVPNService.class).setAction(TerracottaVPNService.ACTION_START);
-                    ContextCompat.startForegroundService(context, vpnIntent);
+                    try {
+                        Intent vpnIntent = new Intent(context, TerracottaVPNService.class).setAction(TerracottaVPNService.ACTION_START);
+                        ContextCompat.startForegroundService(context, vpnIntent);
+                    } catch (RuntimeException e) {
+                        rejectPendingVpn();
+                        diagnostic = "Falha ao iniciar VPN: " + e.getClass().getSimpleName();
+                    }
                 } else {
                     rejectPendingVpn();
                     setWaiting(context, true);
