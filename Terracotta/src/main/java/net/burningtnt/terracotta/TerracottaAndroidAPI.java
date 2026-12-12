@@ -395,9 +395,10 @@ public final class TerracottaAndroidAPI {
         AtomicLong fd = new AtomicLong(FD_PENDING);
         InetAddress address = InetAddress.getByAddress(new byte[]{ip1, ip2, ip3, ip4});
 
-        pendingRequest = new VpnServiceRequest() {
+        VpnServiceRequest request = new VpnServiceRequest() {
             @Override
             public ParcelFileDescriptor startVpnService(VpnService.Builder builder) {
+                if (fd.get() != FD_PENDING) throw new IllegalStateException("VPN request expired");
                 builder.addAddress(address, network_length)
                         .addDnsServer("223.5.5.5")
                         .addDnsServer("114.114.114.114");
@@ -417,38 +418,42 @@ public final class TerracottaAndroidAPI {
                     throw new RuntimeException("Cannot establish a VPN connection.");
                 }
 
-                fd.set(connection.getFd());
+                if (!fd.compareAndSet(FD_PENDING, connection.getFd())) {
+                    try { connection.close(); } catch (IOException ignored) {}
+                    throw new IllegalStateException("VPN request expired");
+                }
                 return connection;
             }
 
             @Override
             public void reject() {
-                fd.set(FD_REJECT);
+                fd.compareAndSet(FD_PENDING, FD_REJECT);
             }
         };
 
-        TerracottaAndroidAPI.runtimeContext.vpnServiceCallback.onStartVpnService();
-
-        long timestamp = System.currentTimeMillis();
-        while (true) {
-            long value = fd.get();
-            if (value == FD_PENDING) {
-                if (System.currentTimeMillis() - timestamp >= 30000) {
-                    Log.wtf("TerracottaAndroidAPI", "VpnService Request hasn't been fulfilled in 30s.");
-                    throw new IllegalStateException();
+        pendingRequest = request;
+        try {
+            TerracottaAndroidAPI.runtimeContext.vpnServiceCallback.onStartVpnService();
+            long timestamp = android.os.SystemClock.elapsedRealtime();
+            while (true) {
+                long value = fd.get();
+                if (value == FD_PENDING) {
+                    if (android.os.SystemClock.elapsedRealtime() - timestamp >= 30000
+                            && fd.compareAndSet(FD_PENDING, FD_REJECT)) {
+                        Log.w("TerracottaAndroidAPI", "VPN request timed out");
+                        throw new IllegalStateException("VPN request timed out");
+                    }
+                    android.os.SystemClock.sleep(10);
+                } else if (value == FD_REJECT) {
+                    throw new IllegalStateException("VPN request rejected");
+                } else {
+                    if ((int) value != value) throw new AssertionError("Invalid VPN descriptor");
+                    return (int) value;
                 }
-                Thread.yield();
-            } else if (value == FD_REJECT) {
-                pendingRequest = null;
-                throw new IllegalStateException();
-            } else {
-                pendingRequest = null;
-
-                if ((int) value != value) {
-                    throw new AssertionError("Should NOT be here.");
-                }
-                return (int) value;
             }
+        } finally {
+            fd.compareAndSet(FD_PENDING, FD_REJECT);
+            if (pendingRequest == request) pendingRequest = null;
         }
     }
 
