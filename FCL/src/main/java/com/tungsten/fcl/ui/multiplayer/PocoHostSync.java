@@ -282,7 +282,7 @@ public final class PocoHostSync {
                     if(size>262144)throw new IOException("Manifesto ZIP excessivo.");
                     byte[] data;
                     try(InputStream in=zip.getInputStream(entry)){
-                        data=in.readNBytes(262145);}
+                        data=PocoBoundedInput.readAtMost(in,262145);}
                     if(data.length!=size)throw new IOException("Manifesto ZIP inválido.");
                     JSONObject mf=new JSONObject(new String(data,StandardCharsets.UTF_8));
                     JSONObject mc=mf.getJSONObject("minecraft");

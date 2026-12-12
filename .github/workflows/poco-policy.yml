@@ -9,6 +9,9 @@ on:
       - 'FCL/src/main/java/com/tungsten/fcl/control/view/PointerGeometry.java'
       - 'FCL/src/main/java/com/tungsten/fcl/upgrade/PocoModUpdatePolicy.java'
       - 'FCL/src/main/java/com/tungsten/fcllibrary/util/DpiGeometry.java'
+      - 'FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoBoundedInput.java'
+      - 'FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoHostSync.java'
+      - 'FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoLobbyPack.java'
       - 'tests/poco/**'
       - '.github/workflows/poco-policy.yml'
   workflow_dispatch:
@@ -39,3 +42,7 @@ jobs:
 
           javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcllibrary/util/DpiGeometry.java tests/poco/DpiGeometryTest.java
           java -cp /tmp/poco-test com.tungsten.fcllibrary.util.DpiGeometryTest
+
+          javac --release 8 -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoBoundedInput.java tests/poco/PocoBoundedInputTest.java
+          java -cp /tmp/poco-test com.tungsten.fcl.ui.multiplayer.PocoBoundedInputTest
+          if grep -nE '\.readNBytes\(|\.readAllBytes\(|\.transferTo\(' FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoHostSync.java FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoLobbyPack.java; then exit 1; fi

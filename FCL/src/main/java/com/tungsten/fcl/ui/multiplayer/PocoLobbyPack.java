@@ -112,7 +112,9 @@ final class PocoLobbyPack {
                 try(InputStream in=new BufferedInputStream(new FileInputStream(file))){
                     long total=0;int index=0;
                     while(total<file.length()){
-                        byte[] data=in.readNBytes((int)Math.min(CHUNK,file.length()-total));if(data.length==0)throw new IOException("Arquivo incompleto.");
+                        int requested=(int)Math.min(CHUNK,file.length()-total);
+                        byte[] data=PocoBoundedInput.readAtMost(in,requested);
+                        if(data.length!=requested)throw new EOFException("Arquivo incompleto.");
                         request("pack-put",auth(code,member).put("generation",generation).put("index",index++).put("data",Base64.encodeToString(data,Base64.NO_WRAP)));
                         total+=data.length;report(a,d,(int)(100*total/file.length()),"Enviando mods aos convidados aprovados");
                     }
