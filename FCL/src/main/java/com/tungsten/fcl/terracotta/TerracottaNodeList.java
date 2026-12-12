@@ -19,6 +19,8 @@ package com.tungsten.fcl.terracotta;
 
 import static com.tungsten.fclcore.util.Logging.LOG;
 
+import android.os.SystemClock;
+
 import com.google.gson.JsonParseException;
 import com.tungsten.fcl.util.RegionUtils;
 import com.tungsten.fclcore.util.StringUtils;
@@ -70,18 +72,17 @@ public final class TerracottaNodeList {
     }
 
     private static volatile List<URI> list;
+    private static long refreshAfter;
+    private static final long SUCCESS_TTL_MS = 120_000L;
+    private static final long FAILURE_TTL_MS = 5_000L;
 
     public static List<URI> fetch() {
-        List<URI> local = TerracottaNodeList.list;
-        if (local != null) {
-            return local;
-        }
-
         synchronized (TerracottaNodeList.class) {
-            local = TerracottaNodeList.list;
-            if (local != null) {
-                return local;
+            List<URI> previous = list;
+            if (previous != null && SystemClock.elapsedRealtime() < refreshAfter) {
+                return previous;
             }
+            List<URI> local;
 
             try {
                 List<TerracottaNode> nodes = HttpRequest.GET(NODE_LIST_URL)
@@ -118,7 +119,17 @@ public final class TerracottaNodeList {
                 local = List.of();
             }
 
-            TerracottaNodeList.list = local;
+            // A failed fetch must not poison all subsequent joins in this process.
+            // Retain the last usable list during temporary discovery outages.
+            if (local.isEmpty()) {
+                refreshAfter = SystemClock.elapsedRealtime() + FAILURE_TTL_MS;
+                if (previous != null && !previous.isEmpty()) {
+                    local = previous;
+                }
+            } else {
+                refreshAfter = SystemClock.elapsedRealtime() + SUCCESS_TTL_MS;
+            }
+            list = local;
             return local;
         }
     }
