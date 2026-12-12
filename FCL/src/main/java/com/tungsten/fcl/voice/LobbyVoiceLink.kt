@@ -83,7 +83,7 @@ internal class LobbyVoiceLink(
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { finish(code != 1008) }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { finish(code != 1008) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                finish(response?.code !in setOf(401,403,404,429))
+                finish(response?.code !in setOf(401,403,429))
             }
         })
     }

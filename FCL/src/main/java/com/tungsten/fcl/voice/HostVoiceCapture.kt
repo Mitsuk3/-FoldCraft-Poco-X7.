@@ -86,6 +86,7 @@ internal class HostVoiceCapture(
                 retries = 0
                 if (sink !== source) attachAuthorizedSink(source)
                 setRoomMembers(members)
+                updateVoiceLabel()
             }
         }, { source, id, bytes ->
             if (lobbyLink === source) receiveOpus(id, bytes, bytes.size)
@@ -93,6 +94,7 @@ internal class HostVoiceCapture(
             if (lobbyLink === source) {
                 lobbyLink = null
                 attachAuthorizedSink(null)
+                updateVoiceLabel()
                 if (retry && foreground && !closed && prefs.getBoolean("enabled", false)) {
                     retries = (retries + 1).coerceAtMost(5)
                     main.postDelayed(retryVoice, (2000L shl retries).coerceAtMost(30000L))
@@ -113,11 +115,22 @@ internal class HostVoiceCapture(
         if (key == "enabled") main.post { refreshEnabled() }
     }
 
+    private fun updateVoiceLabel() {
+        if (active.get()) return
+        button.text = when {
+            !hasLobbyVoice -> "HOST"
+            sink?.isAuthorized() != true -> "VOZ …"
+            authorizedPeers.isEmpty() -> "VOZ 0"
+            else -> "VOZ " + authorizedPeers.size
+        }
+    }
+
     private fun refreshEnabled() {
         if (closed) return
         val enabled = prefs.getBoolean("enabled", false)
         button.visibility = if (enabled) View.VISIBLE else View.GONE
         if (!enabled) disconnectLobbyVoice() else syncLobbyVoice()
+        updateVoiceLabel()
     }
 
     init {
@@ -235,7 +248,7 @@ internal class HostVoiceCapture(
                             KeyEvent.KEYCODE_F12, KeyEvent.KEYCODE_N, -1)[choice]).apply()
                     }.show()
                 3 -> showDiagnostic()
-                4 -> toast("O envio só é permitido com um adaptador de sala autenticado.")
+                4 -> { disconnectLobbyVoice(); retries = 0; syncLobbyVoice(); toast("Reconectando voz privada da sala.") }
                 5 -> showParticipants()
                 6 -> nativeSelfTest()
             }
@@ -451,7 +464,7 @@ internal class HostVoiceCapture(
                 if (active.get() && target != null && target.isAuthorized()) {
                     val size = codec?.encode(frame, packet) ?: -1
                     if (size <= 0) throw IllegalStateException("Falha Opus: " + size)
-                    if (active.get() && target.isAuthorized()) target.offerOpus(packet, size, speech)
+                    if (active.get() && target.isAuthorized()) target.offerOpus(packet, size, speech || mode == 0)
                 }
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastMeter >= 160) {

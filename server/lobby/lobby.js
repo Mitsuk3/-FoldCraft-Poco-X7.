@@ -76,7 +76,7 @@ export class LobbyDirectory {
      this.sql.exec("UPDATE packs SET owner=? WHERE code=? AND owner=? AND complete=1",p.id,r.code,old.id);
      r.instance ||= old.id;
      old.owner=false;p.owner=true;delete r.migration;
-     this.save(r,now);
+     this.sql.exec("INSERT OR REPLACE INTO rooms VALUES(?,?,?)",r.code,now+(r.mode==="cloud"?1209600000:43200000),JSON.stringify(r));
     });
    }else if(op==="migration-cancel"){
     if(!r.migration||(r.migration.from!==p.id&&r.migration.to!==p.id))return json({error:"offer"},403);
@@ -94,6 +94,7 @@ export class LobbyDirectory {
    }else if(op==="ready"){
     if(!p.approved)return json({error:"pending"},403);p.ready=b.ready===true;
    }else if(op==="leave"){
+    if(p.owner&&r.migration&&r.migration.expires>now)return json({error:"migration_pending"},409);
     this.voiceClose(r.code,p.owner&&r.mode==="p2p"?null:p.id);
     if(p.owner&&r.mode==="cloud"){p.last=0;this.save(r,now);return json({ok:true});}
     if(p.owner&&r.migration&&r.migration.expires>now)return json({error:"migration_pending"},409);
@@ -254,7 +255,7 @@ export default {async fetch(req,env){
   if(!validCode(u.searchParams.get("code"))||!validToken((req.headers.get("Authorization")||"").replace(/^Bearer /,"")))return json({error:"auth"},401);
   return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(req);
  }
- if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:1,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
+ if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:2,voiceRelay:true,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
  if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|friends-state|friends-code|friends-add|friends-remove|friends-invite|friends-dismiss|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
  const limit=u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?220000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
  const reader=req.body?.getReader();if(!reader)return json({error:"body"},400);

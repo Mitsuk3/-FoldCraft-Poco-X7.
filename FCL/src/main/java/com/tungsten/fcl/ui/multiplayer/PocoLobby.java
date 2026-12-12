@@ -181,6 +181,48 @@ public final class PocoLobby {
         footer.addView(AstraLobbyPanel.actions(a,cancel,create));
         AstraLobbyPanel.show(a,createDialog);
     }
+    public static void joinCode(Activity a){
+        LinearLayout root=AstraLobby36.column(a),left=AstraLobby36.card(a,false),center=AstraLobby36.card(a,true),right=AstraLobby36.card(a,false);
+        EditText nick=field(a,"Apelido",currentNick());
+        AstraLobby36.add(a,left,AstraLobby36.text(a,"Seu nome",18,true));
+        AstraLobby36.add(a,left,nick);
+        CheckBox share=share(a);AstraLobbyPanel.choice(share);left.addView(share);
+        AstraLobby36.add(a,left,AstraLobby36.text(a,"Modo de conexão",18,true));
+        AstraLobby36.add(a,left,AstraLobby36.text(a,"P2P  ⇄  LAN virtual\nCloud  ☁  Servidor dedicado\nO modo é definido pelo anfitrião.",14,false));
+        AstraLobby36.add(a,center,AstraLobby36.text(a,"Digite o código da sala",19,true));
+        EditText code=field(a,"0 0 0 0 0","");code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
+        code.setGravity(android.view.Gravity.CENTER);code.setTextSize(34);code.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);code.setLetterSpacing(.18f);
+        AstraLobby36.add(a,center,code);
+        AlertDialog d=AstraLobby36.dialog(a,"Entrar por código","Entre em uma sala usando o código de 5 dígitos.",root);
+        AstraLobby36.add(a,center,AstraLobby36.button(a,"▶  Entrar na sala",true,()->{
+            String n=nick.getText().toString().trim(),c=code.getText().toString().trim();
+            if(!n.matches("[A-Za-z0-9_]{1,16}")){nick.setError("Apelido inválido");return;}
+            if(!c.matches("[0-9]{5}")){code.setError("Digite cinco números");return;}
+            new AlertDialog.Builder(a).setTitle("Entrar na sala "+c)
+                .setMessage("Após aprovação, você autoriza sincronizar os JARs do anfitrião. Mods diferentes vão para backup; versões e mundos não serão alterados. Entre apenas em salas de pessoas conhecidas.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Entrar",(confirm,w)->{
+                    JSONObject b=identity(n,share.isChecked());try{b.put("code",c);}catch(JSONException e){return;}
+                    d.dismiss();open(a,"join",b,false);
+                }).show();
+        }));
+        AstraLobby36.add(a,center,AstraLobby36.button(a,"▣  Colar código",false,()->{
+            ClipboardManager cm=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if(cm!=null&&cm.hasPrimaryClip()&&cm.getPrimaryClip().getItemCount()>0){
+                String value=cm.getPrimaryClip().getItemAt(0).coerceToText(a).toString().trim();
+                if(value.matches("[0-9]{5}"))code.setText(value);else message(a,"O código deve ter cinco números.");
+            }
+        }));
+        AstraLobby36.add(a,center,AstraLobby36.text(a,"Mods: sincronização após consentimento e aprovação.",12,false));
+        AstraLobby36.add(a,right,AstraLobby36.text(a,"Convites recentes",18,true));
+        LinearLayout invites=AstraLobby36.column(a);right.addView(invites);
+        AstraFriendsOnline.fillPanel(a,invites,false,"","",code::setText);
+        AstraLobby36.add(a,right,AstraLobby36.button(a,"Amigos privados",false,()->AstraFriendsOnline.show(a,"","")));
+        AstraLobby36.add(a,right,AstraLobby36.button(a,"Atualizar convites",false,()->AstraFriendsOnline.fillPanel(a,invites,false,"","",code::setText)));
+        AstraLobby36.add(a,right,AstraLobby36.button(a,"Convite antigo / pacote",false,()->{d.dismiss();PocoSession.joinLegacy(a,false);}));
+        AstraLobby36.add(a,right,AstraLobby36.button(a,"Voltar",false,d::dismiss));
+        AstraLobby36.panels(a,root,left,center,right);AstraLobby36.show(a,d);
+    }
     public static void join(Context c,String code){
         if(!(c instanceof Activity a))return;
         LinearLayout form=column(a);EditText nick=field(a,"Apelido (sem cadastro)",currentNick());form.addView(nick);CheckBox share=share(a);form.addView(share);
@@ -314,28 +356,48 @@ public final class PocoLobby {
         },failures==0?30000:retryDelay(failures-1));
     }
     private static final class Screen {
-        final Activity a;Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status;final Button action,ready,syncPack,copyCode;AlertDialog dialog;
+        final Activity a;Room room;final boolean inGame;final LinearLayout root,players;final TextView title,status,playerHeading,packStatus;final Button action,ready,syncPack,copyCode;AlertDialog dialog;
         JSONObject last;boolean busy;boolean stopped;boolean autoAttempted;boolean modsSynced;String mode="";
         final Runnable tick=this::refresh;
         Screen(Activity a,Room r){
             this(a,r,false);}
         Screen(Activity a,Room r,boolean inGame){
-            this.a=a;room=r;this.inGame=inGame;root=AstraLobbyPanel.column(a);title=AstraLobbyPanel.text(a,"",24,true);root.addView(title);
-            status=AstraLobbyPanel.text(a,"",13,false);root.addView(status);players=new LinearLayout(a);players.setOrientation(LinearLayout.VERTICAL);root.addView(players);
-            action=button("Entrar no mundo",this::enter);AstraLobbyPanel.add(root,action,a);if(inGame)action.setVisibility(View.GONE);
-            syncPack=button(room.owner?"Disponibilizar mods":"Sincronizar mods",this::syncPack);
-            syncPack.setEnabled(false);AstraLobbyPanel.add(root,syncPack,a);if(inGame)syncPack.setVisibility(View.GONE);
-            AstraLobbyPanel.add(root,button("Astra Host Voice",this::voiceOptions),a);
-            AstraLobbyPanel.add(root, button("Friends Online", () -> AstraFriendsOnline.show(a, room.code, room.member)), a);
-            ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);action.setEnabled(false);
+            this.a=a;room=r;this.inGame=inGame;root=AstraLobby36.column(a);
+            LinearLayout left=AstraLobby36.card(a,false),center=AstraLobby36.card(a,true),right=AstraLobby36.card(a,false);
+            title=AstraLobby36.code(a,r.code);status=AstraLobby36.text(a,"Consultando sala…",13,false);
+            left.addView(AstraLobby36.text(a,"Amigos online",18,true));
+            LinearLayout contacts=AstraLobby36.column(a);left.addView(contacts);
+            AstraFriendsOnline.fillPanel(a,contacts,true,r.code,r.member,null);
+            AstraLobby36.add(a,left,AstraLobby36.button(a,"Convidar amigo",false,()->AstraFriendsOnline.show(a,room.code,room.member)));
+            AstraLobby36.add(a,left,AstraLobby36.button(a,"Atualizar amigos",false,()->AstraFriendsOnline.fillPanel(a,contacts,true,room.code,room.member,null)));
+            center.addView(AstraLobby36.text(a,"Código da sala",18,true));center.addView(title);
             copyCode=button("Copiar código",()->{
-                ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
-            AstraLobbyPanel.add(root, button("Astra Friends", () -> AstraFriends.show(a, () -> copyCode.performClick())), a);
+                ClipboardManager m=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);
+                if(m!=null)m.setPrimaryClip(ClipData.newPlainText("Sala",room.code));message(a,"Código copiado.");});
+            center.addView(AstraLobby36.row(a,copyCode,AstraLobby36.button(a,"Compartilhar",true,()->AstraLobby36.share(a,room.code))));
+            playerHeading=AstraLobby36.text(a,"Jogadores na sala",18,true);center.addView(playerHeading);
+            players=AstraLobby36.column(a);center.addView(players);
+            packStatus=AstraLobby36.text(a,"Mods: aguardando informação",12,false);center.addView(packStatus);
+            right.addView(AstraLobby36.text(a,"Modo de conexão",18,true));right.addView(status);
+            action=AstraLobby36.button(a,"▶  Iniciar sala",true,this::enter);action.setEnabled(false);AstraLobby36.add(a,right,action);if(inGame)action.setVisibility(View.GONE);
+            syncPack=button(room.owner?"Disponibilizar mods":"Sincronizar mods",this::syncPack);syncPack.setEnabled(false);AstraLobby36.add(a,right,syncPack);if(inGame)syncPack.setVisibility(View.GONE);
+            ready=button("Pronto",()->change("ready",obj("ready",true)));ready.setEnabled(false);AstraLobby36.add(a,right,ready);
+            AstraLobby36.add(a,right,button("Configurar voz",this::voiceOptions));
+            AstraLobby36.add(a,right,button("Favoritos locais",()->AstraFriends.show(a,()->copyCode.performClick())));
+            AstraLobby36.add(a,right,button("Voltar ao menu",()->dialog.dismiss()));
+            Button exit=button(inGame?"Fechar":room.owner?"Sair / fechar sala":"Sair da sala",()->{
+                if(inGame){dialog.dismiss();return;}
+                new AlertDialog.Builder(a).setTitle("Sair da sala?")
+                    .setMessage("Em P2P, a saída do anfitrião fecha a sala. Em Cloud, não desliga o servidor dedicado.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Sair",(d,w)->{leave();dialog.dismiss();}).show();
+            });
+            exit.setTextColor(0xFFFFA0B4);AstraLobby36.add(a,right,exit);
+            AstraLobby36.panels(a,root,left,center,right);
         }
         void voiceOptions(){
             SharedPreferences prefs=a.getSharedPreferences("astra_host_voice_v1",Context.MODE_PRIVATE);
             CheckBox enabled=new CheckBox(a);
-            enabled.setText("Habilitar controle HOST no jogo");
+            enabled.setText("Habilitar chat de voz privado no jogo");
             enabled.setChecked(prefs.getBoolean("enabled",false));
             LinearLayout body=new LinearLayout(a);body.setOrientation(LinearLayout.VERTICAL);
             int pad=AstraLobbyPanel.dp(a,16);body.setPadding(pad,0,pad,0);
@@ -346,20 +408,11 @@ public final class PocoLobby {
                 .setNegativeButton("Cancelar",null).setPositiveButton("Salvar",(d,w)->prefs.edit().putBoolean("enabled",enabled.isChecked()).apply()).show();
         }
         Button button(String text,Runnable r){
-            return AstraLobbyPanel.button(a,text,"Entrar no mundo".equals(text)||"Pronto".equals(text),r);}
+            return AstraLobby36.button(a,text,"Entrar no mundo".equals(text)||"Pronto".equals(text),r);}
         void show(){
-            LinearLayout footer=AstraLobbyPanel.column(a);
-            footer.addView(AstraLobbyPanel.actions(a,ready,copyCode));
-            dialog=AstraLobbyPanel.create(a,"Sala de espera","MULTIJOGADOR  /  SUA SESSÃO",root,footer);
-            Button back=AstraLobbyPanel.button(a,"Voltar ao menu",false,dialog::dismiss);
-            Button exit=AstraLobbyPanel.button(a,inGame?"Fechar":"Sair da sala",false,()->{
-                if(!inGame)leave();
-                dialog.dismiss();
-            });
-            AstraLobbyPanel.add(footer,AstraLobbyPanel.actions(a,back,exit),a);
-            dialog.setOnDismissListener(d->{
-                stopped=true;UI.removeCallbacks(tick);});
-            AstraLobbyPanel.show(a,dialog);refresh();
+            dialog=AstraLobby36.dialog(a,"Sala de espera do Host","Gerencie sua sessão multiplayer.",root);
+            dialog.setOnDismissListener(d->{stopped=true;UI.removeCallbacks(tick);});
+            AstraLobby36.show(a,dialog);refresh();
         }
         void refresh(){
             if(stopped||!alive(a)||busy)return;busy=true;
@@ -377,7 +430,7 @@ public final class PocoLobby {
                 if(v!=null&&!stopped)render(v);},false);
         }
         void render(JSONObject v){
-            last=v;players.removeAllViews();title.setText("Código: "+room.code);
+            last=v;players.removeAllViews();title.setText(room.code);
             if(!v.optBoolean("approved")){
                 status.setText("Aguardando aprovação do anfitrião…");action.setEnabled(false);ready.setEnabled(false);syncPack.setEnabled(false);return;
                 }
@@ -398,11 +451,12 @@ public final class PocoLobby {
                 prefs(a).edit().putString("modsConsentOwner", ownerId).apply();
             }
             mode=v.optString("mode");
-            title.setText(v.optString("name")+"  •  "+room.code);
+            title.setText(room.code);
             long expiry=v.optLong("expiresAt",0);
             String lifetime=expiry>System.currentTimeMillis()?" | Convite até "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(expiry)):"";
             status.setText(("p2p".equals(mode)?"P2P — LAN virtual":"Servidor dedicado")+" | "+("world".equals(v.optString("phase"))?"Mundo publicado":"Aguardando mundo")+lifetime);
             JSONArray list=v.optJSONArray("players");if(list==null)list=new JSONArray();
+            playerHeading.setText("Jogadores na sala ("+list.length()+"/8)");
             for(int i=0;i<list.length();i++){
                 JSONObject p=list.optJSONObject(i);if(p==null)continue;
                 LinearLayout row=new LinearLayout(a);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -422,7 +476,7 @@ public final class PocoLobby {
                     favorite.setContentDescription("Favorito local: " + nick);
                     row.addView(favorite);
                 }
-                AstraLobbyPanel.player(a,row);AstraLobbyPanel.add(players,row,a);
+                AstraLobbyPanel.player(a,row);AstraLobby36.add(a,players,row);
             }
             if(!inGame&&room.owner&&"cloud".equals(mode)){
                 players.addView(button("Gerenciar servidor",()->PocoCloudHost.show(a)));
@@ -447,8 +501,9 @@ public final class PocoLobby {
                         .setMessage("A transferência do mundo LAN ainda não está disponível. Salve e feche o mundo antes de transferir uma cópia manualmente.")
                         .setPositiveButton("OK", null).show()));
             }
-            action.setText(room.owner&&"p2p".equals(mode)?"Abrir mundo LAN":"Entrar no mundo");
+            action.setText(room.owner&&"p2p".equals(mode)?"▶  Iniciar sala LAN":"▶  Entrar no mundo");
             boolean available = v.optBoolean("packAvailable");
+            packStatus.setText(room.owner?(available?"Mods: pacote disponível":"Mods: pacote não publicado"):(modsSynced?"Mods: sincronizados":available?"Mods: aguardando sincronização":"Mods: aguardando anfitrião"));
             if (!available) modsSynced = false;
             action.setEnabled(room.owner ? (migration == null && !PocoLobbyPack.uploading() && ("p2p".equals(mode)||!v.optString("target").isEmpty())) : modsSynced && available && !v.optString("target").isEmpty());
             ready.setEnabled(room.owner || modsSynced);

@@ -56,6 +56,37 @@ final class AstraFriendsOnline {
                 }).show();
     }
 
+    /** Only an already opted-in private friends profile is queried. */
+    static void fillPanel(Activity a, android.widget.LinearLayout panel, boolean host, String code, String member, java.util.function.Consumer<String> selectCode) {
+        SharedPreferences prefs=a.getSharedPreferences("astra_friends_private",Context.MODE_PRIVATE);
+        String key=prefs.getString("secret",""),name=prefs.getString("nick","");
+        panel.removeAllViews();
+        if(!key.matches("[0-9a-f]{48}")||!name.matches("[A-Za-z0-9_]{1,16}")){
+            panel.addView(AstraLobby36.text(a,"Abra Amigos privados para ativar.",13,false));return;
+        }
+        panel.addView(AstraLobby36.text(a,"Consultando contatos privados…",13,false));
+        PocoLobby.friendsRequest(a,"friends-state",body(key,"nick",name),result->{
+            panel.removeAllViews();
+            JSONArray list=result.optJSONArray(host?"contacts":"invitations");
+            int count=0;
+            if(list!=null)for(int i=0;i<list.length()&&count<20;i++){
+                JSONObject item=list.optJSONObject(i);if(item==null)continue;
+                String nick=item.optString("nick"),id=item.optString("id"),room=item.optString("code");
+                if(!nick.matches("[A-Za-z0-9_]{1,16}")||!id.matches("[0-9a-f]{48}"))continue;
+                if(host&&!item.optBoolean("online"))continue;
+                if(!host&&!room.matches("[0-9]{5}"))continue;
+                count++;
+                AstraLobby36.add(a,panel,AstraLobby36.button(a,host?"●  "+nick+"  +":nick+"  •  "+room,false,()->{
+                    if(host){
+                        new AlertDialog.Builder(a).setMessage("Convidar "+nick+"? A entrada exige aprovação.")
+                            .setNegativeButton("Cancelar",null).setPositiveButton("Enviar",(d,w)->PocoLobby.friendsRequest(a,"friends-invite",body(key,"id",id,"code",code,"member",member),v->toast(a,"Convite enviado."))).show();
+                    }else if(selectCode!=null){selectCode.accept(room);}
+                }));
+            }
+            if(count==0)panel.addView(AstraLobby36.text(a,host?"Nenhum amigo online recente.":"Nenhum convite privado.",13,false));
+        });
+    }
+
     private static void toast(Activity a, String text) {
         Toast.makeText(a, text, Toast.LENGTH_LONG).show();
     }

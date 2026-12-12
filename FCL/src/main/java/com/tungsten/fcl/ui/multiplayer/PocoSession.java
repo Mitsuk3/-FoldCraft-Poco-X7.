@@ -132,6 +132,11 @@ public final class PocoSession {
     }
 
     public static void join(Context context, boolean ip) {
+        if (!ip && context instanceof Activity a) { PocoLobby.joinCode(a); return; }
+        joinLegacy(context, ip);
+    }
+
+    static void joinLegacy(Context context, boolean ip) {
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
         EditText address = new EditText(context);
