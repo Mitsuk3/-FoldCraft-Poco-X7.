@@ -124,6 +124,7 @@ class LauncherHelper(
     private var scaleFactor = 1.0
     private var cursorOffset = 0.0
     private var launchJob: Job? = null
+    private lateinit var launchRenderer: Renderer
 
     /** 启动阶段列表（与原任务链 withStagesHint 一致），驱动弹窗任务列表的阶段行展示 */
     private val launchStages = listOf(
@@ -327,6 +328,7 @@ class LauncherHelper(
                 scaleFactor,
                 cursorOffset
             )
+        launchRenderer = launchOptions.renderer
         val launcher = FCLGameLauncher(context, repository, version, authInfo, launchOptions, setting)
 
         var jnaVersion: String? = null
@@ -365,7 +367,7 @@ class LauncherHelper(
         scannedMods: List<LocalModFile>?,
     ) {
         checkPathValid(repository)
-        val renderer = RendererManager.getRenderer(setting.renderer)
+        val renderer = launchRenderer
         fclBridge.renderer = renderer.name
         val gameVersion = repository.getGameVersion(selectedVersion).orElse("")
         checkRenderer(renderer, gameVersion, scannedMods)

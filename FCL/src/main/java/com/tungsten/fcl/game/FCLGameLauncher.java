@@ -106,7 +106,22 @@ public final class FCLGameLauncher extends DefaultLauncher {
             gameOption.set("lang", "en_us");
         fixLang(gameOption);
         fixOptions(gameOption);
+        applyPocoPreset(gameOption, optionsFile.getParentFile());
         gameOption.save();
+    }
+
+    /** Aplica o preset de vídeo uma única vez; depois o jogador pode mudar à vontade. */
+    private void applyPocoPreset(GameOption gameOption, File runDir) {
+        String gameVersion = repository.getGameVersion(version).orElse("");
+        if (!PocoOptimizer.isTarget(gameVersion)) return;
+        File marker = new File(runDir, ".poco_preset_" + gameVersion);
+        if (marker.exists()) return;
+        PocoOptimizer.applyVideoPreset(gameVersion, gameOption::get, gameOption::set);
+        try {
+            FileUtils.writeText(marker, "");
+        } catch (IOException e) {
+            Logging.LOG.log(Level.WARNING, "Unable to write " + marker.getName(), e);
+        }
     }
 
     /**
