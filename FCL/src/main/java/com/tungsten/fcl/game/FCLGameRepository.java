@@ -29,6 +29,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 import com.google.gson.reflect.TypeToken;
+import com.mio.data.Renderer;
 import com.mio.manager.RendererManager;
 import com.mio.util.AndroidUtilKt;
 import com.mio.util.LauncherUtilKt;
@@ -440,6 +441,18 @@ public class FCLGameRepository extends DefaultGameRepository {
                 maxMemory = com.tungsten.fcl.ui.main.PocoRuntimePolicy.forgeHeapMiB(maxMemory, freeMemory);
             }
         }
+        // Perfil Poco X7: troca só o renderizador padrão (escolha manual é respeitada)
+        // e limita só a memória automática
+        String gameVersion = getGameVersion(version).orElse("");
+        boolean pocoTarget = PocoOptimizer.isTarget(gameVersion);
+        if (pocoTarget) {
+            if (rendererOverride == null && Renderer.ID_NGGL4ES.equals(rendererId)) {
+                rendererId = "1.16.5".equals(gameVersion) ? Renderer.ID_GL4ES : Renderer.ID_MOBILEGLUES;
+            }
+            if (vs.isAutoMemory()) {
+                maxMemory = Math.min(maxMemory, PocoOptimizer.AUTO_MEMORY_LIMIT_MB);
+            }
+        }
         LaunchOptions.Builder builder = new LaunchOptions.Builder()
                 .setGameDir(gameDir)
                 .setJava(javaVersion)
@@ -466,6 +479,10 @@ public class FCLGameRepository extends DefaultGameRepository {
         }
         if (vs.isAutoMemory() && builder.getJavaArguments().stream().anyMatch(it -> it.startsWith("-Xms")))
             builder.setMinMemory(null);
+
+        if (pocoTarget) {
+            builder.setJavaArguments(PocoOptimizer.javaArguments(builder.getJavaArguments()));
+        }
 
         return builder.create();
     }
