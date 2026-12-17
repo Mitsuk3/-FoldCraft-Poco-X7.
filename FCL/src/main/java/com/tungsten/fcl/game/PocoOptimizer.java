@@ -7,7 +7,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 /**
- * Perfil de desempenho do Poco X7 (Mali-G615) para as versões 1.16.5 e 1.18.2.
+ * Perfil de desempenho do Poco X7 (Mali-G615) para as versões 1.16.5, 1.18.2 e 1.20.1.
  * Só ajusta o que o usuário deixou no padrão.
  */
 public final class PocoOptimizer {
@@ -19,7 +19,7 @@ public final class PocoOptimizer {
     }
 
     public static boolean isTarget(String gameVersion) {
-        return "1.16.5".equals(gameVersion) || "1.18.2".equals(gameVersion);
+        return "1.16.5".equals(gameVersion) || "1.18.2".equals(gameVersion) || "1.20.1".equals(gameVersion);
     }
 
     /** Ajusta o coletor de lixo para pausas curtas, salvo se o usuário já escolheu um. */
@@ -43,7 +43,7 @@ public final class PocoOptimizer {
     public static void applyVideoPreset(String gameVersion, Function<String, String> get,
                                         BiConsumer<String, String> set) {
         set.accept("renderDistance", String.valueOf(Math.min(parse(get.apply("renderDistance"), 8), 8)));
-        if ("1.18.2".equals(gameVersion)) {
+        if (!"1.16.5".equals(gameVersion)) {
             set.accept("simulationDistance", String.valueOf(Math.min(parse(get.apply("simulationDistance"), 5), 5)));
         }
         // 0 = todas, 1 = reduzidas, 2 = mínimas
