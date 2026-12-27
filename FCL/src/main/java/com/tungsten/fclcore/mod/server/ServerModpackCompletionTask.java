@@ -40,6 +40,11 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
@@ -136,41 +141,38 @@ public class ServerModpackCompletionTask extends Task<Void> {
 
         Path runDirectory = repository.getRunDirectory(version).toPath().toAbsolutePath().normalize();
         Path modsDirectory = runDirectory.resolve("mods");
-        int total = 0;
-        // for files in new modpack
-        for (ModpackConfiguration.FileInformation file : remoteManifest.getFiles()) {
-            Path actualPath = rootPath.resolve(file.getPath()).toAbsolutePath().normalize();
-            String fileName = actualPath.getFileName().toString();
-
-            if (!actualPath.startsWith(rootPath)) {
-                throw new IOException("Unsecure path: " + file.getPath());
+        List<ModpackConfiguration.FileInformation> remoteFilesList = remoteManifest.getFiles();
+        ExecutorService pool = Executors.newFixedThreadPool(Math.max(2, Math.min(remoteFilesList.size(), Runtime.getRuntime().availableProcessors())));
+        try {
+            List<Future<Task<?>>> jobs = new ArrayList<>(remoteFilesList.size());
+            for (ModpackConfiguration.FileInformation file : remoteFilesList) {
+                Path actualPath = rootPath.resolve(file.getPath()).toAbsolutePath().normalize();
+                if (!actualPath.startsWith(rootPath)) {
+                    throw new IOException("Unsecure path: " + file.getPath());
+                }
+                jobs.add(pool.submit(() -> downloadTaskFor(file, actualPath, files, modsDirectory, remoteManifest)));
             }
-
-            boolean download;
-            if (!files.containsKey(file.getPath()) ||
-                    modsDirectory.equals(actualPath.getParent())
-                            && Files.notExists(actualPath.resolveSibling(fileName + ModManager.DISABLED_EXTENSION))
-                            && Files.notExists(actualPath.resolveSibling(fileName + ModManager.OLD_EXTENSION))) {
-                // If old modpack does not have this entry, download it
-                download = true;
-            } else if (!Files.exists(actualPath)) {
-                // If both old and new modpacks have this entry, but the file is missing...
-                // Re-download it since network problem may cause file missing
-                download = true;
-            } else {
-                // If user modified this entry file, we will not replace this file since this modified file is that user expects.
-                String fileHash = DigestUtils.digestToString("SHA-1", actualPath);
-                String oldHash = files.get(file.getPath()).getHash();
-                download = !Objects.equals(oldHash, file.getHash()) && Objects.equals(oldHash, fileHash);
+            for (Future<Task<?>> job : jobs) {
+                Task<?> task = job.get();
+                if (task != null) {
+                    dependencies.add(task);
+                }
             }
-
-            if (download) {
-                total++;
-                dependencies.add(new FileDownloadTask(
-                        new URL(remoteManifest.getFileApi() + "/overrides/" + NetworkUtils.encodeLocation(file.getPath())),
-                        actualPath.toFile(),
-                        new FileDownloadTask.IntegrityCheck("SHA-1", file.getHash()))
-                        .withCounter("fcl.modpack.download"));
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception) {
+                throw (Exception) cause;
+            }
+            throw new IOException(cause);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while checking modpack files", e);
+        } finally {
+            pool.shutdownNow();
+            try {
+                pool.awaitTermination(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
 
@@ -183,6 +185,35 @@ public class ServerModpackCompletionTask extends Task<Void> {
 
         getProperties().put("total", dependencies.size());
         notifyPropertiesChanged();
+    }
+
+    private static Task<?> downloadTaskFor(ModpackConfiguration.FileInformation file,
+                                            Path actualPath,
+                                            Map<String, ModpackConfiguration.FileInformation> files,
+                                            Path modsDirectory,
+                                            ServerModpackManifest remoteManifest) throws Exception {
+        String fileName = actualPath.getFileName().toString();
+        boolean download;
+        if (!files.containsKey(file.getPath()) ||
+                modsDirectory.equals(actualPath.getParent())
+                        && Files.notExists(actualPath.resolveSibling(fileName + ModManager.DISABLED_EXTENSION))
+                        && Files.notExists(actualPath.resolveSibling(fileName + ModManager.OLD_EXTENSION))) {
+            download = true;
+        } else if (!Files.exists(actualPath)) {
+            download = true;
+        } else {
+            String fileHash = DigestUtils.digestToString("SHA-1", actualPath);
+            String oldHash = files.get(file.getPath()).getHash();
+            download = !Objects.equals(oldHash, file.getHash()) && Objects.equals(oldHash, fileHash);
+        }
+        if (!download) {
+            return null;
+        }
+        return new FileDownloadTask(
+                new URL(remoteManifest.getFileApi() + "/overrides/" + NetworkUtils.encodeLocation(file.getPath())),
+                actualPath.toFile(),
+                new FileDownloadTask.IntegrityCheck("SHA-1", file.getHash()))
+                .withCounter("fcl.modpack.download");
     }
 
     @Override

@@ -25,7 +25,6 @@ import com.tungsten.fclcore.util.CacheRepository;
 import com.tungsten.fclcore.util.DigestUtils;
 import com.tungsten.fclcore.util.Logging;
 import com.tungsten.fclcore.util.ToStringBuilder;
-import com.tungsten.fclcore.util.io.IOUtils;
 import com.tungsten.fclcore.util.io.NetworkUtils;
 import com.tungsten.fclcore.util.io.ResponseCodeException;
 
@@ -171,13 +170,21 @@ public abstract class FetchTask<T> extends Task<T> {
                     // 按连接数限速的服务器（如网盘直链）可借此成倍提速，且保留已下载前缀不浪费
                     boolean armParallelRemainder = contentLength > 0;
                     boolean completedByParallel = false;
-                    BMCLAPIRetryPolicy parallelRemainderPolicy = new BMCLAPIRetryPolicy();
-                    try (Context context = getContext(conn, checkETag, bmclapiHash); InputStream stream = conn.getInputStream()) {
+                    // 4 segundos abaixo de 1MB/s já abre várias conexões, em vez de esperar 10s a 128KB/s.
+                    BMCLAPIRetryPolicy parallelRemainderPolicy = new BMCLAPIRetryPolicy(
+                            TimeUnit.SECONDS.toNanos(4), 1024L * 1024, 1);
+                    try (Context context = getContext(conn, checkETag, bmclapiHash)) {
+                        if (contentLength >= 4L * 1024 * 1024) {
+                            armParallelRemainder = false;
+                            completedByParallel = downloadParallelRemainder(url, 0, contentLength, bmclapiHash);
+                        }
+                        if (!completedByParallel) {
+                        try (InputStream stream = conn.getInputStream()) {
                         long lastDownloaded = 0, downloaded = 0;
                         parallelRemainderPolicy.startAttempt(System.nanoTime());
                         if (armSlowNodeRetry)
                             retryPolicy.startAttempt(System.nanoTime());
-                        byte[] buffer = new byte[IOUtils.DEFAULT_BUFFER_SIZE];
+                        byte[] buffer = new byte[128 * 1024];
                         while (true) {
                             if (isCancelled()) break;
 
@@ -217,12 +224,14 @@ public abstract class FetchTask<T> extends Task<T> {
 
                         updateDownloadSpeed((int) (downloaded - lastDownloaded));
 
+                        if (!completedByParallel && contentLength >= 0 && downloaded != contentLength)
+                            throw new IOException("Unexpected file size: " + downloaded + ", expected: " + contentLength);
+                        }
+                        }
+
                         // 取消与大小校验之间存在竞态窗口（取消瞬间已读部分数据），
                         // 取消时不能视为下载失败，否则取消会被包装成 IOException 报错
                         if (isCancelled()) break download;
-                        // 并行续传时单流计数只覆盖前缀，完整大小由实现方在落盘前自行校验
-                        if (!completedByParallel && contentLength >= 0 && downloaded != contentLength)
-                            throw new IOException("Unexpected file size: " + downloaded + ", expected: " + contentLength);
 
                         context.withResult(true);
                     }
@@ -380,12 +389,26 @@ public abstract class FetchTask<T> extends Task<T> {
         /** 不触发慢速判定的最低速度（字节/秒） */
         static final long MIN_BYTES_PER_SECOND = 128 * 1024;
 
+        private final long windowNanos;
+        private final long minBytesPerSecond;
+        private final int maxRetries;
+
         /** 当前观测窗口的开始时间（单调时钟） */
         private long started;
         /** 当前观测窗口开始前已累计的字节数 */
         private long downloaded;
         /** 该策略在候选生命周期内已请求的节点切换次数 */
         private int retries;
+
+        BMCLAPIRetryPolicy() {
+            this(WINDOW_NANOS, MIN_BYTES_PER_SECOND, MAX_SLOW_RETRIES);
+        }
+
+        BMCLAPIRetryPolicy(long windowNanos, long minBytesPerSecond, int maxRetries) {
+            this.windowNanos = windowNanos;
+            this.minBytesPerSecond = minBytesPerSecond;
+            this.maxRetries = maxRetries;
+        }
 
         /** 开始新的观测窗口，保留候选已用的慢速切换次数 */
         void startAttempt(long now) {
@@ -394,18 +417,18 @@ public abstract class FetchTask<T> extends Task<T> {
         }
 
         boolean shouldRetry(long downloaded, long contentLength, long now) {
-            if (retries >= MAX_SLOW_RETRIES || contentLength <= downloaded)
+            if (retries >= maxRetries || contentLength <= downloaded)
                 return false;
 
             long elapsed = now - started;
-            if (elapsed < WINDOW_NANOS)
+            if (elapsed < windowNanos)
                 return false;
 
             double bytesPerSecond = (downloaded - this.downloaded) * (double) TimeUnit.SECONDS.toNanos(1) / elapsed;
             this.started = now;
             this.downloaded = downloaded;
-            if (bytesPerSecond >= MIN_BYTES_PER_SECOND
-                    || contentLength - downloaded <= bytesPerSecond * WINDOW_NANOS / TimeUnit.SECONDS.toNanos(1))
+            if (bytesPerSecond >= minBytesPerSecond
+                    || contentLength - downloaded <= bytesPerSecond * windowNanos / TimeUnit.SECONDS.toNanos(1))
                 return false;
 
             retries++;
