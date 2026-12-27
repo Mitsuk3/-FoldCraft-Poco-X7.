@@ -299,10 +299,10 @@ public class FileDownloadTask extends FetchTask<Void> {
         };
     }
 
-    /** 并行续传：单个分块的最小大小 */
-    private static final long MIN_CHUNK_SIZE = 2L * 1024 * 1024;
+    /** 并行续传：单个分块的最小大小。1MB 让一批 mod jar 中等大小也能拆成多连接 */
+    private static final long MIN_CHUNK_SIZE = 1L * 1024 * 1024;
     /** 并行续传：最大连接数 */
-    private static final int MAX_CHUNK_CONNECTIONS = 8;
+    private static final int MAX_CHUNK_CONNECTIONS = 12;
     /**
      * 并行续传：分块连接的读超时。按连接限速的服务器（网盘直链等）数据呈间歇性滴流，
      * 常规 10s 读超时会掐死尚在正常工作的分块连接，这里放宽到 30s。
@@ -527,7 +527,7 @@ public class FileDownloadTask extends FetchTask<Void> {
             try (InputStream stream = conn.getInputStream()) {
                 if (retryPolicy != null)
                     retryPolicy.startAttempt(System.nanoTime());
-                byte[] buffer = new byte[IOUtils.DEFAULT_BUFFER_SIZE];
+                byte[] buffer = new byte[128 * 1024];
                 while (pos <= chunk.end) {
                     if (isCancelled())
                         throw new CancellationException();
