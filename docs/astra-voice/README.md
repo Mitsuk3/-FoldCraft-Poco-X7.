@@ -23,6 +23,7 @@ Uma conexão por chamada: enviar um inteiro de 32 bits big-endian com tamanho (1
 | synthesize | text (1–400 caracteres), voice opcional, rate e pitch (0.5–2.0) | id, state |
 | audio | id | state, error, format=wav e data=base64 quando pronto |
 | haptic | kind (hurt, hit, behind, death), amount opcional (0–100) | ok; vibra o celular se a vibração do jogo estiver ligada (usado pelo mod Astra Sentidos) |
+| telemetry | data: {x, y, z, yaw, hp, max, e: [[dx, dz, "m"/"p"/"a"], …]} | want: se a segunda tela está aberta (o mod manda a cada 0,45 s quando sim, a cada 2 s quando não) |
 
 Verifique ok em toda resposta. Uma transcrição nova incrementa sequence; registre o último valor para não repetir. Resultado anterior continua disponível durante uma nova captura. Erros comuns: tts_initializing (repetir após breve espera), voice_unavailable, tts_busy, offline_unavailable, not_foreground, unknown_job, unsupported_audio_format. O motor TTS é inicializado apenas sob demanda; uma síntese por vez, máximo 2 MiB por arquivo e timeout 20 s. Uma nova síntese substitui a anterior. A voz padrão é escolhida entre as pt-BR disponíveis, e apenas vozes que não exigem rede são aceitas por padrão. Pitch altera a altura da voz; emoções específicas dependem do motor.
 
