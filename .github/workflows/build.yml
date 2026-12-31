@@ -7,6 +7,7 @@ on:
       - "**"
     paths-ignore:
       - ".github/workflows/**"
+      - "server/**"
       - "**.md"
       - "version_map.json"
   workflow_dispatch:
