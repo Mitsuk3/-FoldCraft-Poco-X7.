@@ -6,7 +6,7 @@ import java.util.Arrays;
 
 /** Java 8 / Android API 26+ bounded read. No dependency on newer InputStream methods. */
 final class PocoBoundedInput {
-    private static final int MAX_READ = 524288;
+    private static final int MAX_READ = 1048576;
     private PocoBoundedInput() {}
 
     static byte[] readAtMost(InputStream in, int limit) throws IOException {

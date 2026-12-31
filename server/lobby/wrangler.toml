@@ -1,7 +1,7 @@
 # Worker do serviço da sala (lobby). Publicado pelo workflow "Lobby service deploy".
 name = "mitsuk3-foldcraft-lobby"
 main = "lobby.js"
-compatibility_date = "2025-01-01"
+compatibility_date = "2025-06-01"
 workers_dev = true
 
 [[durable_objects.bindings]]

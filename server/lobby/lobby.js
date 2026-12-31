@@ -18,19 +18,27 @@ function player(b,owner){
 }
 const publicPlayer=p=>({id:p.id,nick:p.nick,skin:p.skin,slim:p.slim,owner:p.owner,approved:p.approved,ready:p.ready,online:Date.now()-p.last<90000});
 // Pacote de mods da sala: até 900 MiB por sala e 2 GiB somados entre salas (guardados em base64, ~1,33x).
-const PACK_CHUNK=524288,PACK_MAX=900*1048576,PACK_POOL=2048*1048576,PACK_TTL=21600000,PACK_MODS=1000;
+// PACK_CHUNK: formato antigo (base64 em JSON). PACK_BIN_CHUNK: formato binário (v0.47+), gerações começam com "b".
+const PACK_BIN_CHUNK=1048576,PACK_CHUNK=524288,PACK_MAX=900*1048576,PACK_POOL=2048*1048576,PACK_TTL=21600000,PACK_MODS=1000;
 // Qualquer versão do Minecraft; pacotes antigos só trazem "forge".
 const PACK_LOADERS=["forge","neoforge","fabric","quilt","cleanroom","legacyfabric","liteloader"];
 const packLoader=m=>m.loader?[m.loader,m.loaderVersion]:["forge",m.forge];
 export class LobbyDirectory {
- constructor(ctx){this.ctx=ctx;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER, data TEXT)");this.sql.exec("CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, expires INTEGER, count INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS packs(code TEXT PRIMARY KEY, owner TEXT, generation TEXT, expires INTEGER, bytes INTEGER, meta TEXT, complete INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS pack_chunks(code TEXT, generation TEXT, idx INTEGER, data TEXT, PRIMARY KEY(code,generation,idx))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_users(id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE, nick TEXT, seen INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_codes(invite TEXT PRIMARY KEY, owner TEXT, expires INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_links(a TEXT,b TEXT,PRIMARY KEY(a,b))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_invites(id TEXT PRIMARY KEY,sender TEXT,recipient TEXT,code TEXT,room_instance TEXT,expires INTEGER)");}
+ constructor(ctx){this.ctx=ctx;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER, data TEXT)");this.sql.exec("CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, expires INTEGER, count INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS packs(code TEXT PRIMARY KEY, owner TEXT, generation TEXT, expires INTEGER, bytes INTEGER, meta TEXT, complete INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS pack_chunks(code TEXT, generation TEXT, idx INTEGER, data TEXT, PRIMARY KEY(code,generation,idx))");this.sql.exec("CREATE TABLE IF NOT EXISTS pack_blobs(code TEXT, generation TEXT, idx INTEGER, data BLOB, PRIMARY KEY(code,generation,idx))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_users(id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE, nick TEXT, seen INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_codes(invite TEXT PRIMARY KEY, owner TEXT, expires INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_links(a TEXT,b TEXT,PRIMARY KEY(a,b))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_invites(id TEXT PRIMARY KEY,sender TEXT,recipient TEXT,code TEXT,room_instance TEXT,expires INTEGER)");}
  async fetch(req){
   if(new URL(req.url).pathname==="/v1/lobby/voice")return this.openVoice(req);
   if(req.method!=="POST")return json({error:"method"},405);
-  let b;try{b=await req.json()}catch{return json({error:"json"},400)}
-  const now=Date.now(),op=new URL(req.url).pathname.split("/").pop();
+  const op=new URL(req.url).pathname.split("/").pop();let b,raw=null;
+  if(op==="pack-put-bin"){
+   // Corpo binário; a identificação vem no cabeçalho "código.membro.geração.índice"
+   const part=(req.headers.get("x-astra-part")||"").split(".");if(part.length!==4||!/^[0-9]{1,6}$/.test(part[3]))return json({error:"part"},400);
+   b={code:part[0],member:part[1],generation:part[2],index:Number(part[3])};raw=await req.arrayBuffer();
+  }else{try{b=await req.json()}catch{return json({error:"json"},400)}}
+  const now=Date.now();
   this.sql.exec("DELETE FROM rooms WHERE expires<?",now);this.sql.exec("DELETE FROM limits WHERE expires<?",now);
-  this.sql.exec("DELETE FROM packs WHERE expires<? OR code NOT IN (SELECT code FROM rooms)",now);this.sql.exec("DELETE FROM pack_chunks WHERE NOT EXISTS (SELECT 1 FROM packs WHERE packs.code=pack_chunks.code AND packs.generation=pack_chunks.generation)");
+  // A limpeza dos pacotes varre as tabelas de pedaços; rodar a cada pedido deixava o envio quadrático.
+  if(!this.packCleanAt||now-this.packCleanAt>=30000){this.packCleanAt=now;
+  this.sql.exec("DELETE FROM packs WHERE expires<? OR code NOT IN (SELECT code FROM rooms)",now);this.sql.exec("DELETE FROM pack_chunks WHERE NOT EXISTS (SELECT 1 FROM packs WHERE packs.code=pack_chunks.code AND packs.generation=pack_chunks.generation)");this.sql.exec("DELETE FROM pack_blobs WHERE NOT EXISTS (SELECT 1 FROM packs WHERE packs.code=pack_blobs.code AND packs.generation=pack_blobs.generation)");}
   if(op==="create"||op==="join"){
    const k=req.headers.get("x-lobby-rate")+"-"+op;
    let v=this.sql.exec("SELECT count,expires FROM limits WHERE k=?",k).toArray()[0];
@@ -61,7 +69,11 @@ export class LobbyDirectory {
    const p=r.players.find(p=>p.key===b.member);if(!p)return json({error:"auth"},401);
    p.last=now;
    r.players=r.players.filter(q=>q.owner||q.id===p.id||now-q.last<300000);
-   if(op.startsWith("pack-")){if(!p.approved)return json({error:"pending"},403);this.save(r,now);return this.pack(op,b,r,p,now);}
+   if(op.startsWith("pack-")){if(!p.approved)return json({error:"pending"},403);
+    // Partes do pacote não regravam a sala (nem avisam a voz) a cada pedido; no máximo a cada 60 s
+    const part=op==="pack-put"||op==="pack-get"||op==="pack-put-bin"||op==="pack-get-bin";
+    if(!part||now-(this.packSaved?.get(r.code)||0)>60000){this.save(r,now);(this.packSaved??=new Map()).set(r.code,now);}
+    return this.pack(op,b,r,p,now,raw);}
    if(op==="migration-offer"){
     if(!p.owner||!((r.mode==="cloud"&&r.phase==="world")||(r.mode==="p2p"&&r.phase==="lobby"&&!r.target)))return json({error:"auth"},403);
     const q=r.players.find(q=>q.id===b.id&&!q.owner&&q.approved&&now-q.last<90000);
@@ -77,6 +89,7 @@ export class LobbyDirectory {
     this.ctx.storage.transactionSync(()=>{
      this.sql.exec("DELETE FROM packs WHERE code=? AND complete=0",r.code);
      this.sql.exec("DELETE FROM pack_chunks WHERE code=? AND NOT EXISTS (SELECT 1 FROM packs WHERE packs.code=pack_chunks.code AND packs.generation=pack_chunks.generation)",r.code);
+     this.sql.exec("DELETE FROM pack_blobs WHERE code=? AND NOT EXISTS (SELECT 1 FROM packs WHERE packs.code=pack_blobs.code AND packs.generation=pack_blobs.generation)",r.code);
      this.sql.exec("UPDATE packs SET owner=? WHERE code=? AND owner=? AND complete=1",p.id,r.code,old.id);
      r.instance ||= old.id;
      old.owner=false;p.owner=true;delete r.migration;
@@ -102,7 +115,7 @@ export class LobbyDirectory {
     this.voiceClose(r.code,p.owner&&r.mode==="p2p"?null:p.id);
     if(p.owner&&r.mode==="cloud"){p.last=0;this.save(r,now);return json({ok:true});}
     if(p.owner&&r.migration&&r.migration.expires>now)return json({error:"migration_pending"},409);
-    if(p.owner){this.sql.exec("DELETE FROM pack_chunks WHERE code=?",r.code);this.sql.exec("DELETE FROM packs WHERE code=?",r.code);this.sql.exec("DELETE FROM rooms WHERE code=?",r.code);return json({ok:true});}
+    if(p.owner){this.sql.exec("DELETE FROM pack_chunks WHERE code=?",r.code);this.sql.exec("DELETE FROM pack_blobs WHERE code=?",r.code);this.sql.exec("DELETE FROM packs WHERE code=?",r.code);this.sql.exec("DELETE FROM rooms WHERE code=?",r.code);return json({ok:true});}
     r.players=r.players.filter(q=>q.id!==p.id);this.save(r,now);return json({ok:true});
    }else if(op!=="state")return json({error:"route"},404);
    this.save(r,now);
@@ -233,22 +246,30 @@ export class LobbyDirectory {
   if(a){const r=this.voiceRoom(a.code);if(r)this.voiceRoster(r);}
  }
  webSocketError(ws){try{ws.close(1011,"connection error")}catch{}}
- pack(op,b,r,p,now){
+ pack(op,b,r,p,now,raw){
   let pack=this.sql.exec("SELECT * FROM packs WHERE code=? AND owner=?",r.code,r.players.find(q=>q.owner).id).toArray()[0];
   if(op==="pack-begin"){
    if(!p.owner)return json({error:"auth"},403);const m=b.manifest;
    if(!m||typeof m!=="object")return json({error:"manifest"},400);const [loader,loaderVersion]=packLoader(m);
    if(typeof m.minecraft!=="string"||!/^[0-9A-Za-z._+\- ]{1,40}$/.test(m.minecraft)||!PACK_LOADERS.includes(loader)||typeof loaderVersion!=="string"||!/^[0-9A-Za-z._+\-]{1,64}$/.test(loaderVersion)||!Number.isInteger(m.bytes)||m.bytes<1||m.bytes>PACK_MAX||!/^([0-9a-f]{64})$/.test(m.sha256)||!Array.isArray(m.mods)||m.mods.length>PACK_MODS||JSON.stringify(m).length>400000)return json({error:"manifest"},400);
    const total=this.sql.exec("SELECT COALESCE(SUM(bytes),0) AS n FROM packs WHERE code<>?",r.code).one().n;if(total+m.bytes>PACK_POOL)return json({error:"capacity"},503);
-   this.sql.exec("DELETE FROM pack_chunks WHERE code=?",r.code);let generation=token();this.sql.exec("INSERT OR REPLACE INTO packs VALUES(?,?,?,?,?,?,0)",r.code,p.id,generation,now+PACK_TTL,m.bytes,JSON.stringify(m));return json({generation,chunk:PACK_CHUNK});
+   this.sql.exec("DELETE FROM pack_chunks WHERE code=?",r.code);this.sql.exec("DELETE FROM pack_blobs WHERE code=?",r.code);
+   const binary=b.binary===true;let generation=(binary?"b":"")+token();this.sql.exec("INSERT OR REPLACE INTO packs VALUES(?,?,?,?,?,?,0)",r.code,p.id,generation,now+PACK_TTL,m.bytes,JSON.stringify(m));return json({generation,chunk:binary?PACK_BIN_CHUNK:PACK_CHUNK,binary});
   }
   if(!pack)return json({error:"pack_missing"},404);
-  if(op==="pack-info"){if(!pack.complete)return json({error:"pack_pending"},409);return json({generation:pack.generation,chunk:PACK_CHUNK,manifest:JSON.parse(pack.meta)});}
+  const binary=pack.generation.startsWith("b"),chunk=binary?PACK_BIN_CHUNK:PACK_CHUNK;
+  if(op==="pack-info"){if(!pack.complete)return json({error:"pack_pending"},409);return json({generation:pack.generation,chunk,binary,binaryGet:true,manifest:JSON.parse(pack.meta)});}
   if(b.generation!==pack.generation)return json({error:"pack_changed"},409);
-  const count=Math.ceil(pack.bytes/PACK_CHUNK);
-  if(op==="pack-put"){if(!p.owner||pack.complete)return json({error:"auth"},403);if(!Number.isInteger(b.index)||b.index<0||b.index>=count||typeof b.data!=="string"||b.data.length>700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.data))return json({error:"chunk"},400);const expected=Math.min(PACK_CHUNK,pack.bytes-b.index*PACK_CHUNK);if(atob(b.data).length!==expected)return json({error:"size"},400);this.sql.exec("INSERT OR REPLACE INTO pack_chunks VALUES(?,?,?,?)",r.code,pack.generation,b.index,b.data);return json({ok:true});}
-  if(op==="pack-finish"){if(!p.owner)return json({error:"auth"},403);if(this.sql.exec("SELECT COUNT(*) AS n FROM pack_chunks WHERE code=? AND generation=?",r.code,pack.generation).one().n!==count)return json({error:"incomplete"},409);this.sql.exec("UPDATE packs SET complete=1,expires=? WHERE code=?",now+PACK_TTL,r.code);return json({ok:true});}
-  if(op==="pack-get"){if(!pack.complete||!Number.isInteger(b.index)||b.index<0||b.index>=count)return json({error:"chunk"},400);const part=this.sql.exec("SELECT data FROM pack_chunks WHERE code=? AND generation=? AND idx=?",r.code,pack.generation,b.index).toArray()[0];return part?json({data:part.data}):json({error:"missing"},404);}
+  const count=Math.ceil(pack.bytes/chunk);
+  if(op==="pack-put-bin"){if(!p.owner||pack.complete||!binary)return json({error:"auth"},403);if(!Number.isInteger(b.index)||b.index<0||b.index>=count||!raw)return json({error:"chunk"},400);if(raw.byteLength!==Math.min(chunk,pack.bytes-b.index*chunk))return json({error:"size"},400);this.sql.exec("INSERT OR REPLACE INTO pack_blobs VALUES(?,?,?,?)",r.code,pack.generation,b.index,raw);return json({ok:true});}
+  if(op==="pack-get-bin"){if(!pack.complete||!Number.isInteger(b.index)||b.index<0||b.index>=count)return json({error:"chunk"},400);
+   if(binary){const part=this.sql.exec("SELECT data FROM pack_blobs WHERE code=? AND generation=? AND idx=?",r.code,pack.generation,b.index).toArray()[0];return part?new Response(part.data,{headers:{"Content-Type":"application/octet-stream","Cache-Control":"no-store"}}):json({error:"missing"},404);}
+   const part=this.sql.exec("SELECT data FROM pack_chunks WHERE code=? AND generation=? AND idx=?",r.code,pack.generation,b.index).toArray()[0];if(!part)return json({error:"missing"},404);
+   const text=atob(part.data),bytes=new Uint8Array(text.length);for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);
+   return new Response(bytes,{headers:{"Content-Type":"application/octet-stream","Cache-Control":"no-store"}});}
+  if(op==="pack-put"){if(!p.owner||pack.complete||binary)return json({error:"auth"},403);if(!Number.isInteger(b.index)||b.index<0||b.index>=count||typeof b.data!=="string"||b.data.length>700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.data))return json({error:"chunk"},400);const expected=Math.min(PACK_CHUNK,pack.bytes-b.index*PACK_CHUNK);if(atob(b.data).length!==expected)return json({error:"size"},400);this.sql.exec("INSERT OR REPLACE INTO pack_chunks VALUES(?,?,?,?)",r.code,pack.generation,b.index,b.data);return json({ok:true});}
+  if(op==="pack-finish"){if(!p.owner)return json({error:"auth"},403);if(this.sql.exec(binary?"SELECT COUNT(*) AS n FROM pack_blobs WHERE code=? AND generation=?":"SELECT COUNT(*) AS n FROM pack_chunks WHERE code=? AND generation=?",r.code,pack.generation).one().n!==count)return json({error:"incomplete"},409);this.sql.exec("UPDATE packs SET complete=1,expires=? WHERE code=?",now+PACK_TTL,r.code);return json({ok:true});}
+  if(op==="pack-get"){if(binary)return json({error:"update"},409);if(!pack.complete||!Number.isInteger(b.index)||b.index<0||b.index>=count)return json({error:"chunk"},400);const part=this.sql.exec("SELECT data FROM pack_chunks WHERE code=? AND generation=? AND idx=?",r.code,pack.generation,b.index).toArray()[0];return part?json({data:part.data}):json({error:"missing"},404);}
   return json({error:"route"},404);
  }
  save(r,now){this.sql.exec("INSERT OR REPLACE INTO rooms VALUES(?,?,?)",r.code,now+(r.mode==="cloud"?(r.phase==="world"?1209600000:259200000):(r.phase==="world"?86400000:43200000)),JSON.stringify(r));this.voiceRoster(r);}
@@ -260,14 +281,16 @@ export default {async fetch(req,env){
   if(!validCode(u.searchParams.get("code"))||!validToken((req.headers.get("Authorization")||"").replace(/^Bearer /,"")))return json({error:"auth"},401);
   return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(req);
  }
- if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:2,packMaxBytes:PACK_MAX,packAnyVersion:true,voiceRelay:true,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
- if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|friends-state|friends-code|friends-add|friends-remove|friends-invite|friends-dismiss|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
- const limit=u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?450000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
+ if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:2,packMaxBytes:PACK_MAX,packAnyVersion:true,packBinary:true,voiceRelay:true,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
+ if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|friends-state|friends-code|friends-add|friends-remove|friends-invite|friends-dismiss|pack-begin|pack-put|pack-put-bin|pack-finish|pack-info|pack-get|pack-get-bin)$/.test(u.pathname))return json({error:"route"},404);
+ const limit=u.pathname.endsWith("/pack-put-bin")?1048576:u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?450000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
  const reader=req.body?.getReader();if(!reader)return json({error:"body"},400);
  let size=0,parts=[];while(true){let {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return json({error:"size"},413)}parts.push(value)}
  let bytes=new Uint8Array(size),at=0;for(const p of parts){bytes.set(p,at);at+=p.length}
  const ip=req.headers.get("CF-Connecting-IP")||"unknown";
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ip+"|"+Math.floor(Date.now()/86400000)));
  const rate=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
- return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(new Request(req.url,{method:"POST",headers:{"content-type":"application/json","x-lobby-rate":rate},body:bytes}));
+ const headers={"content-type":u.pathname.endsWith("/pack-put-bin")?"application/octet-stream":"application/json","x-lobby-rate":rate};
+ if(u.pathname.endsWith("/pack-put-bin"))headers["x-astra-part"]=(req.headers.get("x-astra-part")||"").slice(0,200);
+ return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(new Request(req.url,{method:"POST",headers,body:bytes}));
 }};
