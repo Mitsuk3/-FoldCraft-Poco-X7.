@@ -17,7 +17,11 @@ function player(b,owner){
  return {id:token(),key:token(),nick:b.nick,skin:skin(b.skin),slim:b.slim===true,owner,approved:owner,ready:false,last:Date.now()};
 }
 const publicPlayer=p=>({id:p.id,nick:p.nick,skin:p.skin,slim:p.slim,owner:p.owner,approved:p.approved,ready:p.ready,online:Date.now()-p.last<90000});
-const PACK_CHUNK=524288,PACK_MAX=96*1048576,PACK_POOL=256*1048576,PACK_TTL=21600000;
+// Pacote de mods da sala: até 900 MiB por sala e 2 GiB somados entre salas (guardados em base64, ~1,33x).
+const PACK_CHUNK=524288,PACK_MAX=900*1048576,PACK_POOL=2048*1048576,PACK_TTL=21600000,PACK_MODS=1000;
+// Qualquer versão do Minecraft; pacotes antigos só trazem "forge".
+const PACK_LOADERS=["forge","neoforge","fabric","quilt","cleanroom","legacyfabric","liteloader"];
+const packLoader=m=>m.loader?[m.loader,m.loaderVersion]:["forge",m.forge];
 export class LobbyDirectory {
  constructor(ctx){this.ctx=ctx;this.sql=ctx.storage.sql;this.sql.exec("CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, expires INTEGER, data TEXT)");this.sql.exec("CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, expires INTEGER, count INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS packs(code TEXT PRIMARY KEY, owner TEXT, generation TEXT, expires INTEGER, bytes INTEGER, meta TEXT, complete INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS pack_chunks(code TEXT, generation TEXT, idx INTEGER, data TEXT, PRIMARY KEY(code,generation,idx))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_users(id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE, nick TEXT, seen INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_codes(invite TEXT PRIMARY KEY, owner TEXT, expires INTEGER)");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_links(a TEXT,b TEXT,PRIMARY KEY(a,b))");this.sql.exec("CREATE TABLE IF NOT EXISTS friend_invites(id TEXT PRIMARY KEY,sender TEXT,recipient TEXT,code TEXT,room_instance TEXT,expires INTEGER)");}
  async fetch(req){
@@ -233,7 +237,8 @@ export class LobbyDirectory {
   let pack=this.sql.exec("SELECT * FROM packs WHERE code=? AND owner=?",r.code,r.players.find(q=>q.owner).id).toArray()[0];
   if(op==="pack-begin"){
    if(!p.owner)return json({error:"auth"},403);const m=b.manifest;
-   if(!m||m.minecraft!=="1.15.2"||!/^31\.[0-9]+\.[0-9]+$/.test(m.forge)||!Number.isInteger(m.bytes)||m.bytes<1||m.bytes>PACK_MAX||!/^([0-9a-f]{64})$/.test(m.sha256)||!Array.isArray(m.mods)||m.mods.length>500||JSON.stringify(m).length>200000)return json({error:"manifest"},400);
+   if(!m||typeof m!=="object")return json({error:"manifest"},400);const [loader,loaderVersion]=packLoader(m);
+   if(typeof m.minecraft!=="string"||!/^[0-9A-Za-z._+\- ]{1,40}$/.test(m.minecraft)||!PACK_LOADERS.includes(loader)||typeof loaderVersion!=="string"||!/^[0-9A-Za-z._+\-]{1,64}$/.test(loaderVersion)||!Number.isInteger(m.bytes)||m.bytes<1||m.bytes>PACK_MAX||!/^([0-9a-f]{64})$/.test(m.sha256)||!Array.isArray(m.mods)||m.mods.length>PACK_MODS||JSON.stringify(m).length>400000)return json({error:"manifest"},400);
    const total=this.sql.exec("SELECT COALESCE(SUM(bytes),0) AS n FROM packs WHERE code<>?",r.code).one().n;if(total+m.bytes>PACK_POOL)return json({error:"capacity"},503);
    this.sql.exec("DELETE FROM pack_chunks WHERE code=?",r.code);let generation=token();this.sql.exec("INSERT OR REPLACE INTO packs VALUES(?,?,?,?,?,?,0)",r.code,p.id,generation,now+PACK_TTL,m.bytes,JSON.stringify(m));return json({generation,chunk:PACK_CHUNK});
   }
@@ -255,9 +260,9 @@ export default {async fetch(req,env){
   if(!validCode(u.searchParams.get("code"))||!validToken((req.headers.get("Authorization")||"").replace(/^Bearer /,"")))return json({error:"auth"},401);
   return env.LOBBIES.get(env.LOBBIES.idFromName("directory-v1")).fetch(req);
  }
- if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:2,voiceRelay:true,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
+ if(u.pathname==="/health")return json({service:"foldcraft-lobby",protocol:2,packMaxBytes:PACK_MAX,packAnyVersion:true,voiceRelay:true,roomLifetime:{waitingP2pSeconds:43200,waitingCloudSeconds:259200,p2pSeconds:86400,cloudSeconds:1209600}});
  if(req.method!=="POST"||!/^\/v1\/lobby\/(create|join|state|approve|publish|ready|leave|migration-offer|migration-accept|migration-cancel|friends-state|friends-code|friends-add|friends-remove|friends-invite|friends-dismiss|pack-begin|pack-put|pack-finish|pack-info|pack-get)$/.test(u.pathname))return json({error:"route"},404);
- const limit=u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?220000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
+ const limit=u.pathname.endsWith("/pack-put")?720000:u.pathname.endsWith("/pack-begin")?450000:28000;const length=Number(req.headers.get("content-length")||0);if(length>limit)return json({error:"size"},413);
  const reader=req.body?.getReader();if(!reader)return json({error:"body"},400);
  let size=0,parts=[];while(true){let {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();return json({error:"size"},413)}parts.push(value)}
  let bytes=new Uint8Array(size),at=0;for(const p of parts){bytes.set(p,at);at+=p.length}

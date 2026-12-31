@@ -583,7 +583,7 @@ public final class PocoLobby {
             if(last==null||!last.optBoolean("approved")||inGame)return;
             if(room.owner){
                 new AlertDialog.Builder(a).setTitle("Compartilhar versão e mods?")
-                    .setMessage("Envia somente os JARs da instalação selecionada. Em servidor Cloud, confira se os mods correspondem aos do servidor dedicado. Compartilhe apenas arquivos que você pode redistribuir. Limite de 96 MiB.")
+                    .setMessage("Envia somente os JARs da instalação selecionada. Em servidor Cloud, confira se os mods correspondem aos do servidor dedicado. Compartilhe apenas arquivos que você pode redistribuir. Serve para qualquer versão com Forge, NeoForge, Fabric ou Quilt, até 900 MB.")
                     .setPositiveButton("Disponibilizar",(d,w)->PocoLobbyPack.publish(a,room.code,room.member)).setNegativeButton("Cancelar",null).show();
             }else if(last.optBoolean("packAvailable")){
                 syncGuestMods();
