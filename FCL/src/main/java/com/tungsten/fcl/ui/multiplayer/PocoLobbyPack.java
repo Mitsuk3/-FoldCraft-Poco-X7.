@@ -30,7 +30,21 @@ import javax.net.ssl.HttpsURLConnection;
 /** Temporary authenticated room pack relay. Never exports saves, accounts or configs. */
 final class PocoLobbyPack {
     private static final String URL_BASE="https://mitsuk3-foldcraft-lobby.mitsuk3-starling.workers.dev/v1/lobby/";
-    private static final long MAX=96L*1048576;
+    /** Limite do pacote da sala (o serviço da sala precisa aceitar o mesmo limite). */
+    private static final long MAX=900L*1048576;
+    /** Limite do serviço da sala antes da versão que aceita 900 MB e qualquer versão do jogo. */
+    private static final long OLD_SERVICE_MAX=96L*1048576;
+    private static final int MAX_MODS=1000;
+    /** Carregadores de mods reconhecidos, na ordem em que são procurados na instalação. */
+    private static final com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType[] LOADERS={
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.NEO_FORGE,
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.FORGE,
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.CLEANROOM,
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.QUILT,
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.FABRIC,
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.LEGACY_FABRIC,
+            com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType.LITELOADER};
+    private static final Set<String> LOADER_IDS=new HashSet<>(Arrays.asList("neoforge","forge","cleanroom","quilt","fabric","legacyfabric","liteloader"));
     private static final int CHUNK=524288;
     /** Partes enviadas/baixadas ao mesmo tempo: cada pedido espera a ida e volta até o serviço da sala. */
     private static final int PARALLEL=4;
@@ -152,22 +166,21 @@ final class PocoLobbyPack {
             File file=null;String error=null;boolean published=false;
             try{
                 if(profile==null||id==null)throw new IOException("Selecione uma versão Forge.");
-                FCLGameRepository repo=profile.getRepository();Version v=repo.getVersion(id).resolve(repo);
-                String mc=repo.getGameVersion(id).orElse("");String forge="";
-                for(Library l:v.getLibraries())if(l.getName().startsWith("net.minecraftforge:forge:")&&l.getVersion().startsWith(mc+"-")){
-                    forge=l.getVersion().substring(mc.length()+1);break;}
-                if(!"1.15.2".equals(mc)||!forge.matches("31\\.[0-9]+\\.[0-9]+"))throw new IOException("Publicação disponível para Forge 1.15.2 nesta revisão.");
+                FCLGameRepository repo=profile.getRepository();
+                String[] installed=installation(repo,id);
+                String mc=installed[0],loader=installed[1],loaderVersion=installed[2];
+                if(loader.isEmpty())throw new IOException("Esta instalação não tem Forge, NeoForge, Fabric ou Quilt. Selecione uma versão com mods.");
                 File dir=new File(repo.getRunDirectory(id),"mods");
                 File[] mods=dir.listFiles(f->f.isFile()&&f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
                 if(dir.exists()&&mods==null)throw new IOException("Não foi possível ler mods.");
-                if(mods==null)mods=new File[0];if(mods.length>500)throw new IOException("Mais de 500 mods.");
+                if(mods==null)mods=new File[0];if(mods.length>MAX_MODS)throw new IOException("Mais de "+MAX_MODS+" mods.");
                 Arrays.sort(mods,Comparator.comparing(File::getName));
                 long size=0;
                 for(File mod:mods){
                     if(Files.isSymbolicLink(mod.toPath())||!mod.getName().matches("[A-Za-z0-9._ +()\\-]{1,200}"))throw new IOException("Nome de mod incompatível: "+mod.getName());
-                    if(mod.length()>MAX-size)throw new IOException("Pacote supera 96 MiB.");size+=mod.length();
+                    if(mod.length()>MAX-size)throw new IOException("Os mods passam de 900 MB.");size+=mod.length();
                 }
-                JSONObject mcManifest=new JSONObject().put("version",mc).put("modLoaders",new JSONArray().put(new JSONObject().put("id","forge-"+forge).put("primary",true)));
+                JSONObject mcManifest=new JSONObject().put("version",mc).put("modLoaders",new JSONArray().put(new JSONObject().put("id",loader+"-"+loaderVersion).put("primary",true)));
                 JSONObject manifest=new JSONObject().put("manifestType","minecraftModpack").put("manifestVersion",1).put("name","Fold Sala "+code).put("version","1.0").put("author","Anfitriao").put("minecraft",mcManifest).put("files",new JSONArray()).put("overrides","overrides");
                 report(a,d,0,"Conferindo os mods");
                 // Primeira leitura: SHA-256 e CRC de cada mod (o ZIP sem recompressão precisa do CRC antes)
@@ -181,7 +194,7 @@ final class PocoLobbyPack {
                     }
                     hashes[i]=PocoHostSync.sha(hash.digest());crcs[i]=crc.getValue();
                 }
-                published=unchanged(code,member,forge,mods,hashes);
+                published=unchanged(code,member,mc,loader,loaderVersion,mods,hashes);
                 if(!published){
                 report(a,d,0,"Montando o pacote");
                 JSONArray list=new JSONArray();
@@ -209,17 +222,27 @@ final class PocoLobbyPack {
                         list.put(new JSONObject().put("name",mod.getName()).put("bytes",written).put("sha256",hashes[i]).put("offset",offset));
                     }
                 }
-                if(file.length()>MAX)throw new IOException("Pacote supera 96 MiB.");
+                if(file.length()>MAX)throw new IOException("O pacote passa de 900 MB.");
                 if(file.length()!=counter.count)throw new IOException("Pacote gravado incompleto.");
-                JSONObject m=new JSONObject().put("minecraft",mc).put("forge",forge).put("address","lobby").put("bytes",file.length()).put("sha256",PocoHostSync.sha(counter.digest.digest())).put("mods",list);
+                JSONObject m=new JSONObject().put("minecraft",mc).put("loader",loader).put("loaderVersion",loaderVersion).put("address","lobby").put("bytes",file.length()).put("sha256",PocoHostSync.sha(counter.digest.digest())).put("mods",list);
                 try{
                     verifyOffsets(file,mods,headers,offsets);m.put("layout",LAYOUT);
                 }catch(IOException layout){
                     // Sem deslocamentos confiáveis, os convidados baixam o pacote inteiro (como antes)
                     for(int i=0;i<list.length();i++)list.getJSONObject(i).remove("offset");
                 }
-                PocoHostSync.validateArchive(file,m);
-                JSONObject begin=request("pack-begin",auth(code,member).put("manifest",m));
+                // Versões antigas do app só entendem o campo "forge"
+                if("forge".equals(loader))m.put("forge",loaderVersion);
+                validateArchive(file,m);
+                JSONObject begin;
+                try{
+                    begin=request("pack-begin",auth(code,member).put("manifest",m));
+                }catch(HttpStatus e){
+                    boolean oldRules=file.length()>OLD_SERVICE_MAX||!"1.15.2".equals(mc)||!"forge".equals(loader)||!loaderVersion.matches("31\\.[0-9]+\\.[0-9]+")||mods.length>500;
+                    if(e.status==400&&oldRules)throw new IOException("O serviço da sala ainda está na versão antiga, que só aceita Forge 1.15.2 e até 96 MB. Ele precisa ser atualizado para aceitar este pacote.");
+                    if(e.status==503)throw new IOException("A sala está sem espaço para pacotes agora. Tente de novo mais tarde.");
+                    throw e;
+                }
                 String generation=begin.getString("generation");if(begin.getInt("chunk")!=CHUNK)throw new IOException("Protocolo incompatível.");
                 long length=file.length();File pack=file;AtomicLong sent=new AtomicLong();
                 report(a,d,0,"Enviando mods aos convidados aprovados");
@@ -262,12 +285,13 @@ final class PocoLobbyPack {
     }
 
     /** O pacote já publicado na sala tem exatamente estes mods? Então não há o que enviar de novo. */
-    private static boolean unchanged(String code,String member,String forge,File[] mods,String[] hashes){
+    private static boolean unchanged(String code,String member,String mc,String loader,String loaderVersion,File[] mods,String[] hashes){
         try{
             JSONObject info=request("pack-info",auth(code,member));
             JSONObject m=info.getJSONObject("manifest");
-            if(info.getInt("chunk")!=CHUNK||!forge.equals(m.optString("forge")))return false;
-            Map<String,String> remote=PocoHostSync.validate(m);
+            Map<String,String> remote=validate(m);
+            String[] packed=loaderOf(m);
+            if(info.getInt("chunk")!=CHUNK||!mc.equals(m.getString("minecraft"))||!loader.equals(packed[0])||!loaderVersion.equals(packed[1]))return false;
             if(remote.size()!=mods.length)return false;
             for(int i=0;i<mods.length;i++)if(!hashes[i].equals(remote.get(mods[i].getName())))return false;
             return true;
@@ -365,18 +389,144 @@ final class PocoLobbyPack {
     }
     private static void requireInstalledVersion(Profile profile, String id, JSONObject m) throws Exception {
         if (profile == null || id == null || !profile.getRepository().hasVersion(id))
-            throw new IOException("Selecione uma instalação existente de Minecraft e Forge.");
-        FCLGameRepository repo = profile.getRepository();
-        String game = repo.getGameVersion(id).orElse("");
-        Version version = repo.getVersion(id).resolve(repo);
-        boolean forge = false;
-        for (Library lib : version.getLibraries()) {
-            if (lib.getName().startsWith("net.minecraftforge:forge:")
-                    && lib.getVersion().equals(game + "-" + m.getString("forge"))) forge = true;
-        }
-        if (!game.equals(m.getString("minecraft")) || !forge)
-            throw new IOException("A versão instalada não é compatível com a sala. Nenhuma versão será baixada ou trocada.");
+            throw new IOException("Selecione uma instalação existente de Minecraft com o mesmo carregador de mods.");
+        String[] installed = installation(profile.getRepository(), id);
+        String[] packed = loaderOf(m);
+        if (!installed[0].equals(m.getString("minecraft")) || !installed[1].equals(packed[0]) || !installed[2].equals(packed[1]))
+            throw new IOException("A versão instalada não é a da sala (Minecraft " + m.getString("minecraft") + " com "
+                    + packed[0] + " " + packed[1] + "). Nenhuma versão será baixada ou trocada.");
     }
+
+    /** {versão do Minecraft, carregador de mods, versão do carregador}; carregador vazio quando não há. */
+    static String[] installation(FCLGameRepository repo, String id) throws Exception {
+        Version resolved = repo.getResolvedPreservingPatchesVersion(id);
+        String game = repo.getGameVersion(resolved).orElse("");
+        com.tungsten.fclcore.download.LibraryAnalyzer analyzer = com.tungsten.fclcore.download.LibraryAnalyzer.analyze(resolved, game);
+        for (com.tungsten.fclcore.download.LibraryAnalyzer.LibraryType type : LOADERS) {
+            Optional<String> version = analyzer.getVersion(type);
+            if (version.isPresent() && !version.get().isEmpty()) return new String[]{game, type.getPatchId(), version.get()};
+        }
+        return new String[]{game, "", ""};
+    }
+
+    /** Carregador do manifesto; pacotes da 0.45 ou anteriores só têm o campo "forge". */
+    static String[] loaderOf(JSONObject m) {
+        String loader = m.optString("loader", "");
+        if (loader.isEmpty()) return new String[]{"forge", m.optString("forge", "")};
+        return new String[]{loader, m.optString("loaderVersion", "")};
+    }
+
+    /** Confere o manifesto da sala para qualquer versão do jogo e carregador de mods. */
+    static Map<String,String> validate(JSONObject m) throws Exception {
+        String[] packed = loaderOf(m);
+        if (!m.getString("minecraft").matches("[0-9A-Za-z._+\\- ]{1,40}")
+                || !LOADER_IDS.contains(packed[0]) || !packed[1].matches("[0-9A-Za-z._+\\-]{1,64}")
+                || !m.getString("sha256").matches("[0-9a-f]{64}")
+                || m.getLong("bytes") <= 0 || m.getLong("bytes") > MAX)
+            throw new IOException("Manifesto incompatível.");
+        JSONArray mods = m.getJSONArray("mods");
+        if (mods.length() > MAX_MODS) throw new IOException("Pacote com mods demais.");
+        Map<String,String> files = new TreeMap<>();
+        for (int i = 0; i < mods.length(); i++) {
+            JSONObject item = mods.getJSONObject(i);
+            String name = item.getString("name"), hash = item.getString("sha256");
+            if (!name.matches("[A-Za-z0-9._ +()\\-]{1,200}") || !name.toLowerCase(Locale.ROOT).endsWith(".jar")
+                    || !hash.matches("[0-9a-f]{64}") || item.getLong("bytes") < 0
+                    || files.put(name, hash) != null)
+                throw new IOException("Lista de mods inválida.");
+        }
+        return files;
+    }
+
+    /** Diferenças entre a instalação local e a sala: versão/carregador e cada JAR (0 = igual). */
+    static int compare(Profile profile, String id, JSONObject m, Map<String,String> remote) throws Exception {
+        if (profile == null || id == null) return remote.size() + 1;
+        FCLGameRepository r = profile.getRepository();
+        String[] installed = installation(r, id);
+        String[] packed = loaderOf(m);
+        int differences = installed[0].equals(m.getString("minecraft")) && installed[1].equals(packed[0]) && installed[2].equals(packed[1]) ? 0 : 1;
+        File dir = new File(r.getRunDirectory(id), "mods");
+        File[] files = dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+        if (dir.exists() && files == null) throw new IOException("Não foi possível ler os mods locais.");
+        Map<String,String> local = new HashMap<>();
+        if (files != null) for (File f : files) {
+            if (Files.isSymbolicLink(f.toPath())) {
+                differences++;
+                continue;
+            }
+            local.put(f.getName(), PocoHostSync.digest(f));
+        }
+        for (Map.Entry<String,String> e : remote.entrySet())
+            if (!e.getValue().equals(local.remove(e.getKey()))) differences++;
+        return differences + local.size();
+    }
+
+    /** Formato rígido do pacote: só manifest.json e os JARs listados, com tamanho e SHA-256 exatos. */
+    static void validateArchive(File file, JSONObject expected) throws Exception {
+        Map<String,String> required = validate(expected);
+        String[] packed = loaderOf(expected);
+        Map<String,Long> sizes = new HashMap<>();
+        JSONArray list = expected.getJSONArray("mods");
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject mod = list.getJSONObject(i);
+            sizes.put(mod.getString("name"), mod.getLong("bytes"));
+        }
+        Set<String> names = new HashSet<>(), seen = new HashSet<>();
+        long expanded = 0;
+        boolean manifestSeen = false;
+        try (ZipFile zip = new ZipFile(file)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String path = entry.getName();
+                if (!names.add(path) || names.size() > MAX_MODS + 5) throw new IOException("Entradas ZIP inválidas.");
+                if (entry.isDirectory()) {
+                    if (!path.equals("overrides/") && !path.equals("overrides/mods/")) throw new IOException("Diretório não permitido.");
+                    continue;
+                }
+                long size = entry.getSize();
+                if (size < 0 || size > MAX || expanded > MAX - size) throw new IOException("Pacote expandido excede o limite.");
+                expanded += size;
+                if (path.equals("manifest.json")) {
+                    if (size > 262144) throw new IOException("Manifesto ZIP excessivo.");
+                    byte[] data;
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        data = PocoBoundedInput.readAtMost(in, 262145);
+                    }
+                    if (data.length != size) throw new IOException("Manifesto ZIP inválido.");
+                    JSONObject mf = new JSONObject(new String(data, StandardCharsets.UTF_8));
+                    JSONObject mc = mf.getJSONObject("minecraft");
+                    JSONArray loaders = mc.getJSONArray("modLoaders");
+                    if (!"minecraftModpack".equals(mf.optString("manifestType")) || mf.optInt("manifestVersion") != 1
+                            || !"overrides".equals(mf.optString("overrides")) || mf.getJSONArray("files").length() != 0
+                            || !expected.getString("minecraft").equals(mc.getString("version")) || loaders.length() != 1
+                            || !(packed[0] + "-" + packed[1]).equals(loaders.getJSONObject(0).getString("id")))
+                        throw new IOException("Versão do ZIP diverge do anfitrião.");
+                    manifestSeen = true;
+                    continue;
+                }
+                String prefix = "overrides/mods/";
+                if (!path.startsWith(prefix)) throw new IOException("Arquivo não permitido no pacote.");
+                String name = path.substring(prefix.length());
+                if (!required.containsKey(name) || !seen.add(name) || !Objects.equals(sizes.get(name), size))
+                    throw new IOException("Mod inesperado: " + name);
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                long total = 0;
+                try (InputStream in = zip.getInputStream(entry)) {
+                    byte[] b = new byte[131072];
+                    int n;
+                    while ((n = in.read(b)) != -1) {
+                        total += n;
+                        if (total > size) throw new IOException("Mod excede tamanho.");
+                        md.update(b, 0, n);
+                    }
+                }
+                if (total != size || !required.get(name).equals(PocoHostSync.sha(md.digest()))) throw new IOException("Mod divergente: " + name);
+            }
+        }
+        if (!manifestSeen || !seen.equals(required.keySet())) throw new IOException("Pacote incompleto.");
+    }
+
     static void download(Activity a, String code, String member, Runnable ready) {
         if (!downloading.compareAndSet(false, true)) {
             toast(a, "Sincronização em andamento.");
@@ -393,16 +543,16 @@ final class PocoLobbyPack {
                 JSONObject manifest = info.getJSONObject("manifest");
                 if (info.getInt("chunk") != CHUNK || manifest.getLong("bytes") > MAX)
                     throw new IOException("Pacote incompatível.");
-                Map<String,String> required = PocoHostSync.validate(manifest);
+                Map<String,String> required = validate(manifest);
                 requireInstalledVersion(profile, selected, manifest);
                 long expanded = 0;
                 JSONArray mods = manifest.getJSONArray("mods");
                 for (int i = 0; i < mods.length(); i++) {
                     long size = mods.getJSONObject(i).getLong("bytes");
-                    if (size < 0 || size > MAX - expanded) throw new IOException("Pacote expandido excede 96 MiB.");
+                    if (size < 0 || size > MAX - expanded) throw new IOException("Os mods da sala passam de 900 MB.");
                     expanded += size;
                 }
-                if (PocoHostSync.compare(profile, selected, manifest, required) != 0) {
+                if (compare(profile, selected, manifest, required) != 0) {
                     long bytes = manifest.getLong("bytes");
                     if (a.getCacheDir().getUsableSpace() < bytes + 64L * 1048576)
                         throw new IOException("Espaço insuficiente.");
@@ -420,7 +570,7 @@ final class PocoLobbyPack {
                         report(a, d, 100, "Conferindo o pacote");
                         if (!PocoHostSync.digest(file).equals(manifest.getString("sha256")))
                             throw new IOException("SHA-256 divergente.");
-                        PocoHostSync.validateArchive(file, manifest);
+                        validateArchive(file, manifest);
                     }
                     JSONObject latest = request("pack-info", auth(code, member));
                     if (!generation.equals(latest.getString("generation"))) throw new IOException("O anfitrião atualizou o pacote.");
@@ -443,7 +593,7 @@ final class PocoLobbyPack {
                         }
                     }
                 }
-                if (PocoHostSync.compare(profile, selected, manifest, required) != 0)
+                if (compare(profile, selected, manifest, required) != 0)
                     throw new IOException("A lista final não corresponde aos mods do anfitrião.");
             } catch (Exception e) {
                 error = e.getMessage() == null ? "Falha na sincronização." : e.getMessage();
