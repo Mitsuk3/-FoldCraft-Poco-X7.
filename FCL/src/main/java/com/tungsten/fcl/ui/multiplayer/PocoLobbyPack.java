@@ -17,7 +17,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.*;
 import javax.net.ssl.HttpsURLConnection;
 
@@ -26,8 +32,82 @@ final class PocoLobbyPack {
     private static final String URL_BASE="https://mitsuk3-foldcraft-lobby.mitsuk3-starling.workers.dev/v1/lobby/";
     private static final long MAX=96L*1048576;
     private static final int CHUNK=524288;
+    /** Partes enviadas/baixadas ao mesmo tempo: cada pedido espera a ida e volta até o serviço da sala. */
+    private static final int PARALLEL=4;
+    private static final int ATTEMPTS=4;
+    /** Mods gravados sem recompressão; o deslocamento de cada um vai no manifesto. */
+    private static final String LAYOUT="stored-v1";
     private static final AtomicBoolean uploading=new AtomicBoolean(), downloading=new AtomicBoolean();
     private PocoLobbyPack(){}
+
+    private static final class HttpStatus extends IOException {
+        final int status;
+        HttpStatus(int status){
+            super("Pacote da sala indisponível (HTTP "+status+").");this.status=status;}
+        boolean retryable(){
+            return status==408||status==429||status>=500;}
+    }
+
+    private interface Part {
+        void run(int index) throws Exception;
+    }
+
+    /**
+     * Roda as partes em paralelo, repetindo cada uma algumas vezes em falhas de rede.
+     * Para na primeira falha definitiva (recusa do serviço, pacote trocado).
+     */
+    private static void parallel(List<Integer> indexes,Part part)throws Exception{
+        if(indexes.isEmpty())return;
+        ExecutorService pool=Executors.newFixedThreadPool(Math.min(PARALLEL,indexes.size()));
+        AtomicReference<Exception> failure=new AtomicReference<>();
+        try{
+            List<Future<?>> jobs=new ArrayList<>(indexes.size());
+            for(int index:indexes)jobs.add(pool.submit(()->{
+                Exception last=null;
+                for(int attempt=0;attempt<ATTEMPTS;attempt++){
+                    if(failure.get()!=null||Thread.currentThread().isInterrupted())return null;
+                    try{
+                        part.run(index);return null;
+                    }catch(HttpStatus e){
+                        last=e;if(!e.retryable())break;
+                    }catch(IOException e){
+                        last=e;
+                    }catch(Exception e){
+                        last=e;break;
+                    }
+                    if(attempt+1<ATTEMPTS)Thread.sleep(500L<<attempt);
+                }
+                failure.compareAndSet(null,last);
+                return null;
+            }));
+            for(Future<?> job:jobs){
+                try{
+                    job.get();
+                }catch(ExecutionException e){
+                    Throwable cause=e.getCause();
+                    failure.compareAndSet(null,cause instanceof Exception?(Exception)cause:new IOException(cause));
+                }
+                if(failure.get()!=null)break;
+            }
+        }catch(InterruptedException e){
+            Thread.currentThread().interrupt();
+            failure.compareAndSet(null,new IOException("Transferência interrompida.",e));
+        }finally{
+            pool.shutdownNow();
+        }
+        if(failure.get()!=null)throw failure.get();
+    }
+
+    /** Conta e resume (SHA-256) tudo o que passa, para saber o deslocamento de cada mod no ZIP. */
+    private static final class CountingOutput extends FilterOutputStream {
+        long count;final MessageDigest digest;
+        CountingOutput(OutputStream out)throws Exception{
+            super(out);digest=MessageDigest.getInstance("SHA-256");}
+        @Override public void write(int b)throws IOException{
+            out.write(b);digest.update((byte)b);count++;}
+        @Override public void write(byte[] b,int off,int len)throws IOException{
+            out.write(b,off,len);digest.update(b,off,len);count+=len;}
+    }
     private static boolean alive(Activity a){
         return !a.isFinishing()&&!a.isDestroyed();}
     private static void toast(Activity a,String s){
@@ -43,7 +123,7 @@ final class PocoLobbyPack {
             try(OutputStream o=c.getOutputStream()){
                 o.write(bytes);}
             int status=c.getResponseCode();
-            if(status!=200)throw new IOException("Pacote da sala indisponível (HTTP "+status+").");
+            if(status!=200)throw new HttpStatus(status);
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192];int n;
                 while((n=in.read(buf))!=-1){
@@ -69,7 +149,7 @@ final class PocoLobbyPack {
         Profile profile=Profiles.getSelectedProfile();String id=Profiles.getSelectedVersion();
         ProgressDialog d=progress(a,"Preparando pacote do anfitrião");
         new Thread(()->{
-            File file=null;String error=null;
+            File file=null;String error=null;boolean published=false;
             try{
                 if(profile==null||id==null)throw new IOException("Selecione uma versão Forge.");
                 FCLGameRepository repo=profile.getRepository();Version v=repo.getVersion(id).resolve(repo);
@@ -89,48 +169,197 @@ final class PocoLobbyPack {
                 }
                 JSONObject mcManifest=new JSONObject().put("version",mc).put("modLoaders",new JSONArray().put(new JSONObject().put("id","forge-"+forge).put("primary",true)));
                 JSONObject manifest=new JSONObject().put("manifestType","minecraftModpack").put("manifestVersion",1).put("name","Fold Sala "+code).put("version","1.0").put("author","Anfitriao").put("minecraft",mcManifest).put("files",new JSONArray()).put("overrides","overrides");
+                report(a,d,0,"Conferindo os mods");
+                // Primeira leitura: SHA-256 e CRC de cada mod (o ZIP sem recompressão precisa do CRC antes)
+                byte[] buf=new byte[131072];
+                String[] hashes=new String[mods.length];long[] crcs=new long[mods.length];
+                for(int i=0;i<mods.length;i++){
+                    MessageDigest hash=MessageDigest.getInstance("SHA-256");CRC32 crc=new CRC32();
+                    try(InputStream in=new FileInputStream(mods[i])){
+                        int n;while((n=in.read(buf))!=-1){
+                            hash.update(buf,0,n);crc.update(buf,0,n);}
+                    }
+                    hashes[i]=PocoHostSync.sha(hash.digest());crcs[i]=crc.getValue();
+                }
+                published=unchanged(code,member,forge,mods,hashes);
+                if(!published){
+                report(a,d,0,"Montando o pacote");
                 JSONArray list=new JSONArray();
                 file=File.createTempFile("fold-sala-",".zip",a.getCacheDir());
-                try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(file)))){
+                CountingOutput counter=new CountingOutput(new BufferedOutputStream(new FileOutputStream(file),262144));
+                long[] headers=new long[mods.length],offsets=new long[mods.length];
+                try(ZipOutputStream zip=new ZipOutputStream(counter)){
                     zip.putNextEntry(new ZipEntry("manifest.json"));zip.write(manifest.toString().getBytes(StandardCharsets.UTF_8));zip.closeEntry();
-                    byte[] buf=new byte[65536];long all=0;
-                    for(File mod:mods){
+                    long all=0;
+                    for(int i=0;i<mods.length;i++){
+                        File mod=mods[i];long length=mod.length();
+                        ZipEntry entry=new ZipEntry("overrides/mods/"+mod.getName());
+                        // Mods já são JARs comprimidos: gravar sem recomprimir poupa CPU e deixa o mod num trecho contínuo
+                        entry.setMethod(ZipEntry.STORED);entry.setSize(length);entry.setCompressedSize(length);entry.setCrc(crcs[i]);
+                        headers[i]=counter.count;
+                        zip.putNextEntry(entry);
+                        long offset=counter.count;offsets[i]=offset;
                         MessageDigest hash=MessageDigest.getInstance("SHA-256");long written=0;
-                        zip.putNextEntry(new ZipEntry("overrides/mods/"+mod.getName()));
-                        try(InputStream in=new BufferedInputStream(new FileInputStream(mod))){
+                        try(InputStream in=new FileInputStream(mod)){
                             int n;while((n=in.read(buf))!=-1){
-                                written+=n;all+=n;if(all>MAX)throw new IOException("Pacote supera limite.");hash.update(buf,0,n);zip.write(buf,0,n);}
+                                written+=n;all+=n;if(all>MAX||written>length)throw new IOException("Pacote supera limite.");hash.update(buf,0,n);zip.write(buf,0,n);}
                         }
-                        zip.closeEntry();list.put(new JSONObject().put("name",mod.getName()).put("bytes",written).put("sha256",PocoHostSync.sha(hash.digest())));
+                        zip.closeEntry();
+                        if(written!=length||!hashes[i].equals(PocoHostSync.sha(hash.digest())))throw new IOException("O mod mudou durante o envio: "+mod.getName());
+                        list.put(new JSONObject().put("name",mod.getName()).put("bytes",written).put("sha256",hashes[i]).put("offset",offset));
                     }
                 }
                 if(file.length()>MAX)throw new IOException("Pacote supera 96 MiB.");
-                JSONObject m=new JSONObject().put("minecraft",mc).put("forge",forge).put("address","lobby").put("bytes",file.length()).put("sha256",PocoHostSync.digest(file)).put("mods",list);
+                if(file.length()!=counter.count)throw new IOException("Pacote gravado incompleto.");
+                JSONObject m=new JSONObject().put("minecraft",mc).put("forge",forge).put("address","lobby").put("bytes",file.length()).put("sha256",PocoHostSync.sha(counter.digest.digest())).put("mods",list);
+                try{
+                    verifyOffsets(file,mods,headers,offsets);m.put("layout",LAYOUT);
+                }catch(IOException layout){
+                    // Sem deslocamentos confiáveis, os convidados baixam o pacote inteiro (como antes)
+                    for(int i=0;i<list.length();i++)list.getJSONObject(i).remove("offset");
+                }
                 PocoHostSync.validateArchive(file,m);
                 JSONObject begin=request("pack-begin",auth(code,member).put("manifest",m));
                 String generation=begin.getString("generation");if(begin.getInt("chunk")!=CHUNK)throw new IOException("Protocolo incompatível.");
-                try(InputStream in=new BufferedInputStream(new FileInputStream(file))){
-                    long total=0;int index=0;
-                    while(total<file.length()){
-                        int requested=(int)Math.min(CHUNK,file.length()-total);
-                        byte[] data=PocoBoundedInput.readAtMost(in,requested);
-                        if(data.length!=requested)throw new EOFException("Arquivo incompleto.");
-                        request("pack-put",auth(code,member).put("generation",generation).put("index",index++).put("data",Base64.encodeToString(data,Base64.NO_WRAP)));
-                        total+=data.length;report(a,d,(int)(100*total/file.length()),"Enviando mods aos convidados aprovados");
-                    }
-                }
+                long length=file.length();File pack=file;AtomicLong sent=new AtomicLong();
+                report(a,d,0,"Enviando mods aos convidados aprovados");
+                parallel(PocoPackRanges.all(length,CHUNK),index->{
+                    int requested=PocoPackRanges.chunkLength(length,CHUNK,index);
+                    byte[] data=new byte[requested];
+                    try(RandomAccessFile in=new RandomAccessFile(pack,"r")){
+                        in.seek((long)index*CHUNK);in.readFully(data);}
+                    request("pack-put",auth(code,member).put("generation",generation).put("index",index).put("data",Base64.encodeToString(data,Base64.NO_WRAP)));
+                    long total=sent.addAndGet(requested);
+                    report(a,d,(int)(100*total/length),"Enviando mods aos convidados aprovados");
+                });
                 request("pack-finish",auth(code,member).put("generation",generation));
+                }
             }catch(Exception e){
                 error=e.getMessage()==null?"Falha no envio.":e.getMessage();
             } finally{
                 if(file!=null)file.delete();uploading.set(false);}
-            String failure=error;a.runOnUiThread(()->{
+            String failure=error;boolean already=published;a.runOnUiThread(()->{
                 if(alive(a)){
-                d.dismiss();toast(a,failure==null?"Pacote disponível na sala por até 6 horas.":failure);
+                d.dismiss();toast(a,failure!=null?failure:already?"Os mods já estavam disponíveis na sala; nada precisou ser enviado.":"Pacote disponível na sala por até 6 horas.");
             }
             });
         },"PocoLobbyPackUpload").start();
     }
+    /** Confere que cada deslocamento aponta logo depois do cabeçalho local do mod certo no ZIP. */
+    private static void verifyOffsets(File file,File[] mods,long[] headers,long[] offsets)throws IOException{
+        try(RandomAccessFile in=new RandomAccessFile(file,"r")){
+            byte[] head=new byte[30];
+            for(int i=0;i<mods.length;i++){
+                byte[] name=("overrides/mods/"+mods[i].getName()).getBytes(StandardCharsets.UTF_8);
+                in.seek(headers[i]);in.readFully(head);
+                int nameLength=(head[26]&255)|(head[27]&255)<<8,extra=(head[28]&255)|(head[29]&255)<<8;
+                boolean signature=head[0]==0x50&&head[1]==0x4b&&head[2]==3&&head[3]==4;
+                byte[] stored=new byte[nameLength];in.readFully(stored);
+                if(!signature||!Arrays.equals(stored,name)||headers[i]+30+nameLength+extra!=offsets[i])
+                    throw new IOException("Pacote com estrutura inesperada.");
+            }
+        }
+    }
+
+    /** O pacote já publicado na sala tem exatamente estes mods? Então não há o que enviar de novo. */
+    private static boolean unchanged(String code,String member,String forge,File[] mods,String[] hashes){
+        try{
+            JSONObject info=request("pack-info",auth(code,member));
+            JSONObject m=info.getJSONObject("manifest");
+            if(info.getInt("chunk")!=CHUNK||!forge.equals(m.optString("forge")))return false;
+            Map<String,String> remote=PocoHostSync.validate(m);
+            if(remote.size()!=mods.length)return false;
+            for(int i=0;i<mods.length;i++)if(!hashes[i].equals(remote.get(mods[i].getName())))return false;
+            return true;
+        }catch(Exception e){
+            return false;
+        }
+    }
+
+    /**
+     * Trechos (deslocamento, tamanho) dos mods que faltam ou mudaram no convidado, ou null quando
+     * o pacote não tem o formato com deslocamentos (anfitrião com versão antiga) ou é melhor baixar tudo.
+     */
+    private static Map<String,long[]> missingRanges(java.nio.file.Path run, JSONObject manifest, Map<String,String> required, long bytes) {
+        try {
+            if (!LAYOUT.equals(manifest.optString("layout"))) return null;
+            JSONArray mods = manifest.getJSONArray("mods");
+            Map<String,long[]> all = new HashMap<>();
+            for (int i = 0; i < mods.length(); i++) {
+                JSONObject mod = mods.getJSONObject(i);
+                if (!mod.has("offset")) return null;
+                long offset = mod.getLong("offset"), size = mod.getLong("bytes");
+                if (offset < 0 || size < 0 || offset > bytes || size > bytes - offset) return null;
+                all.put(mod.getString("name"), new long[]{offset, size});
+            }
+            File dir = run.resolve("mods").toFile();
+            Map<String,long[]> wanted = new LinkedHashMap<>();
+            long need = 0;
+            for (Map.Entry<String,String> e : required.entrySet()) {
+                File local = new File(dir, e.getKey());
+                if (local.isFile() && !Files.isSymbolicLink(local.toPath()) && e.getValue().equals(PocoHostSync.digest(local))) continue;
+                long[] range = all.get(e.getKey());
+                if (range == null) return null;
+                wanted.put(e.getKey(), range);
+                need += range[1];
+            }
+            // Faltando quase tudo, o pacote inteiro dá a conferência extra do ZIP pelo mesmo custo
+            return need * 10 >= bytes * 9 ? null : wanted;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Baixa as partes pedidas em paralelo e grava cada uma no seu lugar do arquivo. */
+    private static void fetch(Activity a, ProgressDialog d, String code, String member, String generation,
+                              File file, long bytes, List<Integer> parts) throws Exception {
+        long wanted = 0;
+        for (int index : parts) wanted += PocoPackRanges.chunkLength(bytes, CHUNK, index);
+        long goal = Math.max(1, wanted);
+        AtomicLong got = new AtomicLong();
+        report(a, d, 0, "Baixando mods do anfitrião");
+        try (RandomAccessFile out = new RandomAccessFile(file, "rw")) {
+            out.setLength(bytes);
+            parallel(parts, index -> {
+                JSONObject part = request("pack-get", auth(code, member).put("generation", generation).put("index", index));
+                byte[] data = Base64.decode(part.getString("data"), Base64.DEFAULT);
+                if (data.length != PocoPackRanges.chunkLength(bytes, CHUNK, index)) throw new IOException("Parte inválida.");
+                synchronized (out) {
+                    out.seek((long) index * CHUNK);
+                    out.write(data);
+                }
+                long total = got.addAndGet(data.length);
+                report(a, d, (int) (100 * total / goal), "Baixando mods do anfitrião");
+            });
+        }
+    }
+
+    /** Lê um trecho do arquivo baixado, sem passar do fim do mod. */
+    private static final class RangeInput extends InputStream {
+        private final RandomAccessFile file;
+        private long position;
+        private final long end;
+        RangeInput(File source, long offset, long length) throws IOException {
+            file = new RandomAccessFile(source, "r");
+            position = offset;
+            end = offset + length;
+        }
+        @Override public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 255;
+        }
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            if (position >= end) return -1;
+            file.seek(position);
+            int n = file.read(b, off, (int) Math.min(len, end - position));
+            if (n > 0) position += n;
+            return n;
+        }
+        @Override public void close() throws IOException {
+            file.close();
+        }
+    }
+
     static boolean uploading() {
         return uploading.get();
     }
@@ -178,34 +407,40 @@ final class PocoLobbyPack {
                     if (a.getCacheDir().getUsableSpace() < bytes + 64L * 1048576)
                         throw new IOException("Espaço insuficiente.");
                     String generation = info.getString("generation");
+                    java.nio.file.Path run = profile.getRepository().getRunDirectory(selected).toPath();
+                    // Com o pacote novo (mods sem recompressão e com deslocamento), baixa só as partes
+                    // dos mods que faltam ou mudaram; senão baixa o pacote inteiro, também em paralelo
+                    Map<String,long[]> wanted = missingRanges(run, manifest, required, bytes);
                     file = File.createTempFile("astra-mods-", ".zip", a.getCacheDir());
-                    MessageDigest hash = MessageDigest.getInstance("SHA-256");
-                    try (OutputStream out = new BufferedOutputStream(new FileOutputStream(file))) {
-                        long total = 0;
-                        int i = 0;
-                        while (total < bytes) {
-                            JSONObject part = request("pack-get", auth(code, member).put("generation", generation).put("index", i++));
-                            byte[] data = Base64.decode(part.getString("data"), Base64.DEFAULT);
-                            if (data.length != Math.min(CHUNK, bytes - total)) throw new IOException("Parte inválida.");
-                            hash.update(data);
-                            out.write(data);
-                            total += data.length;
-                            report(a, d, (int)(100 * total / bytes), "Baixando mods do anfitrião");
-                        }
+                    if (wanted != null) {
+                        List<long[]> ranges = new ArrayList<>(wanted.values());
+                        fetch(a, d, code, member, generation, file, bytes, PocoPackRanges.chunksFor(ranges, bytes, CHUNK));
+                    } else {
+                        fetch(a, d, code, member, generation, file, bytes, PocoPackRanges.all(bytes, CHUNK));
+                        report(a, d, 100, "Conferindo o pacote");
+                        if (!PocoHostSync.digest(file).equals(manifest.getString("sha256")))
+                            throw new IOException("SHA-256 divergente.");
+                        PocoHostSync.validateArchive(file, manifest);
                     }
-                    if (!PocoHostSync.sha(hash.digest()).equals(manifest.getString("sha256")))
-                        throw new IOException("SHA-256 divergente.");
-                    PocoHostSync.validateArchive(file, manifest);
                     JSONObject latest = request("pack-info", auth(code, member));
                     if (!generation.equals(latest.getString("generation"))) throw new IOException("O anfitrião atualizou o pacote.");
                     if (!alive(a) || Profiles.getSelectedProfile() != profile
                             || !Objects.equals(Profiles.getSelectedVersion(), selected)
                             || com.tungsten.fcl.activity.JVMActivity.isGameRunning())
                         throw new IOException("Feche o jogo e mantenha o perfil selecionado para sincronizar.");
-                    java.nio.file.Path run = profile.getRepository().getRunDirectory(selected).toPath();
                     if (run.toFile().getUsableSpace() < expanded) throw new IOException("Espaço insuficiente na pasta do jogo.");
-                    try (ZipFile zip = new ZipFile(file)) {
-                        PocoModsOnly.apply(run, zip, required);
+                    report(a, d, 100, "Instalando os mods");
+                    if (wanted != null) {
+                        File pack = file;
+                        // Cada mod é conferido pelo SHA-256 do manifesto antes de entrar na pasta mods
+                        PocoModsOnly.apply(run, name -> {
+                            long[] range = wanted.get(name);
+                            return range == null ? null : new RangeInput(pack, range[0], range[1]);
+                        }, required);
+                    } else {
+                        try (ZipFile zip = new ZipFile(file)) {
+                            PocoModsOnly.apply(run, zip, required);
+                        }
                     }
                 }
                 if (PocoHostSync.compare(profile, selected, manifest, required) != 0)
