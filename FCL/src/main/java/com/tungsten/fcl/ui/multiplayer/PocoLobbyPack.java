@@ -214,7 +214,11 @@ final class PocoLobbyPack {
             file=new File(a.getCacheDir(),"astra-mod-hashes.json");
             JSONObject loaded=new JSONObject();
             try{
-                if(file.isFile()&&file.length()<4L*1048576)loaded=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
+                if(file.isFile()&&file.length()<4L*1048576){
+                    try(InputStream in=new FileInputStream(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                        byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                        loaded=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));}
+                }
             }catch(Exception ignored){}
             data=loaded;
         }
