@@ -9,7 +9,7 @@ public final class ClientEvents {
     private final GameAccess game = new GameAccess();
     private float lastHealth = -1;
     private int ticks;
-    private long behindAt;
+    private long behindAt, telemetryAt;
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
@@ -27,6 +27,12 @@ public final class ClientEvents {
         }
         if (++ticks % 10 == 0) {
             long now = System.currentTimeMillis();
+            // Segunda tela: a cada meio segundo se alguém estiver olhando, senão só a cada 2 s para perguntar.
+            if (now - telemetryAt >= (AstraLink.telemetryWanted() ? 450 : 2000)) {
+                telemetryAt = now;
+                String data = game.snapshot(player, health);
+                if (data != null) AstraLink.telemetry(data);
+            }
             if (now - behindAt > 4000 && game.monsterBehind(player)) {
                 behindAt = now;
                 AstraLink.haptic("behind", 0);

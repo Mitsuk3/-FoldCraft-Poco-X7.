@@ -9,6 +9,8 @@ import java.lang.reflect.Method;
  */
 final class GameAccess {
     private boolean ready, broken;
+    private Method getMaxHealth;
+    private Class<?> playerClass;
     private Method getInstance, getHealth, posX, posY, posZ, allEntities, getPlayer;
     private Field playerField, worldField, yawField, fieldX, fieldY, fieldZ;
     private Class<?> monster, entity;
@@ -22,6 +24,12 @@ final class GameAccess {
             worldField = field(mc, "field_71441_e", "world");
             Class<?> living = Class.forName("net.minecraft.entity.LivingEntity");
             getHealth = method(living, "func_110143_aJ", "getHealth");
+            getMaxHealth = method(living, "func_110138_aP", "getMaxHealth");
+            try {
+                playerClass = Class.forName("net.minecraft.entity.player.PlayerEntity");
+            } catch (Throwable ignored) {
+                playerClass = null;
+            }
             entity = Class.forName("net.minecraft.entity.Entity");
             yawField = field(entity, "field_70177_z", "rotationYaw");
             posX = method(entity, "func_226277_ct_", "getPosX");
@@ -70,6 +78,48 @@ final class GameAccess {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /**
+     * Retrato para a segunda tela em JSON: posição, direção, vida e o que está a até 24 blocos
+     * (m = monstro, p = jogador, a = outro), com posição relativa ao jogador.
+     */
+    String snapshot(Object player, float health) {
+        try {
+            double px = x(player), py = y(player), pz = z(player);
+            float yaw = yawField == null ? 0 : ((Number) yawField.get(player)).floatValue();
+            float max = 20;
+            try {
+                if (getMaxHealth != null) max = ((Number) getMaxHealth.invoke(player)).floatValue();
+            } catch (Throwable ignored) {
+            }
+            StringBuilder b = new StringBuilder(512);
+            b.append("{\"x\":").append(round(px)).append(",\"y\":").append(round(py)).append(",\"z\":").append(round(pz))
+                    .append(",\"yaw\":").append(round(yaw)).append(",\"hp\":").append(round(health)).append(",\"max\":").append(round(max))
+                    .append(",\"e\":[");
+            int count = 0;
+            Object world = worldField == null ? null : worldField.get(getInstance.invoke(null));
+            Iterable<?> list = world == null ? null : entities(world);
+            if (list != null) {
+                int seen = 0;
+                for (Object e : list) {
+                    if (++seen > 600 || count >= 40) break;
+                    if (e == player || entity == null || !entity.isInstance(e)) continue;
+                    double dx = x(e) - px, dy = y(e) - py, dz = z(e) - pz;
+                    if (dx * dx + dz * dz > 24 * 24 || Math.abs(dy) > 16) continue;
+                    String kind = monster != null && monster.isInstance(e) ? "m" : playerClass != null && playerClass.isInstance(e) ? "p" : "a";
+                    if (count++ > 0) b.append(',');
+                    b.append("[").append(round(dx)).append(',').append(round(dz)).append(",\"").append(kind).append("\"]");
+                }
+            }
+            return b.append("]}").toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String round(double v) {
+        return String.valueOf(Math.round(v * 10) / 10.0);
     }
 
     /** Um monstro a até 5 blocos, atrás do jogador (fora do campo de visão). */

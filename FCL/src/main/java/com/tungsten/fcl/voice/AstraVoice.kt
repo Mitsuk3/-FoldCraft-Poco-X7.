@@ -72,7 +72,8 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     private var jobTimeout: Runnable? = null
     private val hostVoice = HostVoiceCapture(activity, { cancel() }, { held || recognizer != null })
     val haptics = AstraHaptics(activity)
-    private val SENTIDOS = "astra-sentidos-1.0.jar"
+    private val secondScreen = AstraSecondScreen()
+    private val SENTIDOS = "astra-sentidos-1.1.jar"
     /** Envia uma tecla ao jogo (código FCL, apertada ou solta). Definido pela tela do jogo. */
     var keySink: java.util.function.BiConsumer<Int, Boolean>? = null
     /** Pasta da instalação em jogo, para ler o options.txt e instalar o Astra Sentidos. */
@@ -149,7 +150,8 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
             "Astra Host Voice — chat e filtro",
             "Comandos de voz: " + if (commands()) "ligados" else "desligados",
             "Ver os comandos de voz",
-            "Vibração do jogo")
+            "Vibração do jogo",
+            "Segunda tela (radar)" + if (secondScreen.running()) ": ligada" else "")
         AlertDialog.Builder(activity).setTitle("Astra Voice • Português (Brasil)")
             .setItems(labels) { _, which ->
                 when (which) {
@@ -159,6 +161,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
                         .setItems(AstraVoiceCommands(gameDir?.get()).describe().toTypedArray(), null)
                         .setPositiveButton("OK", null).show()
                     7 -> configureHaptics()
+                    8 -> configureSecondScreen()
                     0 -> AlertDialog.Builder(activity).setTitle("Tecla de voz (segurar)")
                         .setItems(arrayOf("F8", "F9", "F10", "V", "B", "Desativar")) { _, i ->
                             prefs.edit().putInt("key", intArrayOf(KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9,
@@ -328,6 +331,35 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
             }.setNegativeButton("Fechar", null).show()
     }
 
+    private fun configureSecondScreen() {
+        if (secondScreen.running()) {
+            val url = try { secondScreen.start() } catch (_: Exception) { null }
+            AlertDialog.Builder(activity).setTitle("Segunda tela ligada")
+                .setMessage("No outro celular, conectado ao mesmo Wi-Fi, abra no navegador:\n\n" + url +
+                    "\n\nQuem tiver esse link na mesma rede vê o radar. Desligue quando terminar.")
+                .setPositiveButton("Copiar link") { _, _ -> copy(url) }
+                .setNeutralButton("Desligar") { _, _ -> secondScreen.stop() }
+                .setNegativeButton("Fechar", null).show()
+            return
+        }
+        AlertDialog.Builder(activity).setTitle("Segunda tela (radar)")
+            .setMessage("Mostra num outro celular ou tablet, pelo navegador, um radar com os monstros e jogadores por perto, sua posição, direção e vida. " +
+                "Precisa do mod Astra Sentidos 1.1 e dos dois aparelhos no mesmo Wi-Fi (ou o outro ligado no roteador deste celular).")
+            .setPositiveButton("Ligar") { _, _ ->
+                val url = try { secondScreen.start() } catch (_: Exception) { null }
+                if (url == null) Toast.makeText(activity, "Conecte este celular a um Wi-Fi ou ligue o roteador dele.", Toast.LENGTH_LONG).show()
+                else configureSecondScreen()
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun copy(text: String?) {
+        if (text == null) return
+        val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Astra", text))
+        Toast.makeText(activity, "Link copiado.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun installSentidos() {
         val dir = gameDir?.get()
         if (dir == null) {
@@ -469,6 +501,10 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
                 main.postDelayed(timeout, 20000)
                 response("ok" to true, "id" to id, "state" to jobState)
             }
+            "telemetry" -> {
+                secondScreen.update(q.optJSONObject("data")?.toString())
+                response("ok" to true, "want" to secondScreen.wanted())
+            }
             "haptic" -> {
                 if (!foreground) return error("not_foreground")
                 val problem = haptics.play(q.optString("kind"), q.optDouble("amount", 0.0))
@@ -529,6 +565,7 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     fun close() {
         hostVoice.close()
         closed = true
+        secondScreen.stop()
         cancel()
         try { server?.close() } catch (_: Exception) {}
         try { client?.close() } catch (_: Exception) {}
