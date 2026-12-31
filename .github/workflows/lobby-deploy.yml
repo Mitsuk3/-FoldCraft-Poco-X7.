@@ -1,0 +1,53 @@
+name: Lobby service deploy
+# Publica server/lobby/lobby.js no Worker mitsuk3-foldcraft-lobby da Cloudflare.
+# Precisa dos segredos do repositório CLOUDFLARE_API_TOKEN (permissão "Edit Cloudflare Workers")
+# e CLOUDFLARE_ACCOUNT_ID. Sem eles, o job termina sem publicar nada.
+on:
+  workflow_dispatch:
+  push:
+    branches: [poco-sync-prebuild]
+    paths:
+      - 'server/lobby/**'
+      - '.github/workflows/lobby-deploy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: lobby-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Segredos CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID ausentes; nada foi publicado."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Syntax check
+        run: node --check server/lobby/lobby.js
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: server/lobby
+        run: npx --yes wrangler@3 deploy
+      - name: Verify health
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -fsS https://mitsuk3-foldcraft-lobby.mitsuk3-starling.workers.dev/health || true)
+            echo "$body"
+            if echo "$body" | grep -q '"packMaxBytes":943718400'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::O serviço não respondeu com o limite novo."
+          exit 1
