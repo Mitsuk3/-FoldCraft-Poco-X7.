@@ -19,8 +19,8 @@ public final class PocoBoundedInputTest {
         };
     }
     public static void main(String[] args) throws Exception {
-        byte[] data=new byte[524289];new Random(39).nextBytes(data);
-        for(int limit:new int[]{0,1,7,8192,262144,262145,524288}) {
+        byte[] data=new byte[1048577];new Random(39).nextBytes(data);
+        for(int limit:new int[]{0,1,7,8192,262144,262145,524288,1048576}) {
             for(int length:new int[]{0,1,limit/2,limit,limit+1}) {
                 byte[] src=Arrays.copyOf(data,length);
                 for(int max:new int[]{1,17,8192,524288}) {
@@ -33,7 +33,7 @@ public final class PocoBoundedInputTest {
                 }
             }
         }
-        for(int invalid:new int[]{-1,524289,Integer.MAX_VALUE}) {
+        for(int invalid:new int[]{-1,1048577,Integer.MAX_VALUE}) {
             try { PocoBoundedInput.readAtMost(new ByteArrayInputStream(data),invalid);throw new AssertionError("accepted invalid limit"); }
             catch(IllegalArgumentException expected){check(true);}
         }
