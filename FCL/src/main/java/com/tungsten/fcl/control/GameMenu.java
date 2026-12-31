@@ -1077,8 +1077,11 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
             pocoSampleAt = now;
             pocoPresented = 0;
             double target = pocoEffectiveScale(menuSetting.getWindowScale());
+            // Com uma tela do jogo aberta (inventário, menus de mods) a resolução não muda,
+            // para o toque não sair do lugar no meio de um clique; aplica ao fechar
             if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
                     && fclBridge.getSurfaceTexture() != null
+                    && cursorModeProperty.get() != FCLBridge.CursorEnabled
                     && Math.abs(fclBridge.getScaleFactor() - target) > 0.001) {
                 refreshWindowsSize(menuSetting.getWindowScale());
             }
@@ -1094,6 +1097,21 @@ public class GameMenu implements MenuCallback, FCLBridgeCallback {
         if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
                 && fclBridge.getSurfaceTexture() != null) refreshWindowsSize(menuSetting.getWindowScale());
         startPocoThermal();
+    }
+
+    /**
+     * Resolução do Astra Tools: automática (com a altura mínima da interface) ou manual (escala fixa).
+     * Aplica na hora, refazendo o tamanho da superfície do jogo.
+     */
+    public void setAstraResolution(boolean auto, int minGuiHeight, double manualScale) {
+        menuSetting.setAutoResolution(auto);
+        if (auto) {
+            menuSetting.setAutoGuiHeight(com.tungsten.fcl.control.view.AutoResolution.normalizeMinGuiHeight(minGuiHeight));
+        } else if (Double.isFinite(manualScale) && manualScale > 0) {
+            menuSetting.setWindowScale(manualScale);
+        }
+        if (!FCLBridge.FORCE_RESOLUTION && fclBridge != null && !fclBridge.isSurfaceDestroyed()
+                && fclBridge.getSurfaceTexture() != null) refreshWindowsSize(menuSetting.getWindowScale());
     }
 
     public void setAstraRefresh(boolean enabled, Runnable apply) {

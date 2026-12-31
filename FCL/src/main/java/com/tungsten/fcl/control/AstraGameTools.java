@@ -158,9 +158,10 @@ public final class AstraGameTools implements AutoCloseable {
                 "Frame Boost — taxa de atualização da tela",
                 recording ? "Replay — parar captura" : "Replay — iniciar captura local",
                 "Replay — visualizar últimos quadros",
-                "Replay — apagar quadros"
+                "Replay — apagar quadros",
+                "Resolução: " + (menu.getMenuSetting().isAutoResolution() ? "automática" : "manual")
         };
-        new AlertDialog.Builder(activity).setTitle("Astra Tools V0.33").setItems(items, (d, i) -> {
+        new AlertDialog.Builder(activity).setTitle("Astra Tools V0.44").setItems(items, (d, i) -> {
             if (i == 0) menu.setAstraAdaptation(!menu.getMenuSetting().isPocoAdaptive(), menu.getMenuSetting().isPocoThermal());
             if (i == 1) menu.setAstraAdaptation(menu.getMenuSetting().isPocoAdaptive(), !menu.getMenuSetting().isPocoThermal());
             if (i == 2) {
@@ -191,7 +192,60 @@ public final class AstraGameTools implements AutoCloseable {
             }
             if (i == 6) viewReplay();
             if (i == 7) clearReplay();
+            if (i == 8) resolution();
         }).setNegativeButton("Fechar", null).show();
+    }
+
+    private static final String[] RESOLUTION_MODES = {
+            "Automática (recomendada)",
+            "Automática com interface menor (telas grandes de mods)",
+            "Manual 100%",
+            "Manual 85%",
+            "Manual 75%",
+            "Manual 66%",
+            "Manual 50%"
+    };
+    private static final double[] MANUAL_SCALES = {1.0, .85, .75, .66, .50};
+
+    private int currentResolutionMode() {
+        var setting = menu.getMenuSetting();
+        if (setting.isAutoResolution()) {
+            return setting.getAutoGuiHeight() >= com.tungsten.fcl.control.view.AutoResolution.ROOMY_MIN_GUI_HEIGHT ? 1 : 0;
+        }
+        for (int i = 0; i < MANUAL_SCALES.length; i++) {
+            if (Math.abs(setting.getWindowScale() - MANUAL_SCALES[i]) < 0.005) return i + 2;
+        }
+        return -1;
+    }
+
+    private void resolution() {
+        String info = activity instanceof com.tungsten.fcl.activity.JVMActivity game ? game.describeResolution() : "";
+        TextView text = new TextView(activity);
+        text.setText(info + "\n\nNo modo automático o Astra mede a área real do jogo (recorte da câmera, barras do sistema "
+                + "e orientação) e escolhe uma resolução em que a interface do Minecraft cabe inteira e o toque cai "
+                + "no lugar certo. Com uma tela do jogo aberta, a resolução não muda.");
+        text.setTextSize(13);
+        text.setPadding(dp(20), dp(12), dp(20), 0);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(text);
+        new AlertDialog.Builder(activity).setTitle("Resolução do jogo").setView(scroll)
+                .setPositiveButton("Mudar modo", (x, w) -> chooseResolution())
+                .setNegativeButton("Fechar", null).show();
+    }
+
+    private void chooseResolution() {
+        new AlertDialog.Builder(activity).setTitle("Modo de resolução")
+                .setSingleChoiceItems(RESOLUTION_MODES, currentResolutionMode(), (d, i) -> {
+                    if (i == 0) {
+                        menu.setAstraResolution(true, com.tungsten.fcl.control.view.AutoResolution.DEFAULT_MIN_GUI_HEIGHT, Double.NaN);
+                    } else if (i == 1) {
+                        menu.setAstraResolution(true, com.tungsten.fcl.control.view.AutoResolution.ROOMY_MIN_GUI_HEIGHT, Double.NaN);
+                    } else {
+                        menu.setAstraResolution(false, 0, MANUAL_SCALES[i - 2]);
+                    }
+                    d.dismiss();
+                    handler.postDelayed(this::resolution, 600);
+                }).setNegativeButton("Cancelar", null).show();
     }
     private void chooseControls() {
         var choices = new ArrayList<com.tungsten.fcl.setting.Controller>();

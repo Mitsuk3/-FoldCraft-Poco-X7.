@@ -122,6 +122,22 @@ class MenuSetting {
             changed()
         }
 
+    /** Astra: escolhe sozinho a resolução do jogo pela área real da tela (padrão ligado). */
+    var isAutoResolution: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            changed()
+        }
+
+    /** Astra: altura mínima da interface do Minecraft no modo automático. */
+    var autoGuiHeight: Int = 270
+        set(value) {
+            if (field == value) return
+            field = value
+            changed()
+        }
+
     var isRequestMaxRefreshRate: Boolean = true
         set(value) {
             if (field == value) return
@@ -420,6 +436,8 @@ class MenuSetting {
                 addProperty("requestMaxRefreshRate", src.isRequestMaxRefreshRate)
                 addProperty("pocoThermal", src.isPocoThermal)
                 addProperty("pocoAdaptive", src.isPocoAdaptive)
+                addProperty("autoResolution", src.isAutoResolution)
+                addProperty("autoGuiHeight", src.autoGuiHeight)
                 addProperty("menuPositionX", src.menuPositionX)
                 addProperty("menuPositionY", src.menuPositionY)
                 addProperty("disableGesture", src.isDisableGesture)
@@ -480,6 +498,8 @@ class MenuSetting {
                 ms.isRequestMaxRefreshRate = json["requestMaxRefreshRate"]?.asBoolean ?: true
                 ms.isPocoThermal = json["pocoThermal"]?.asBoolean ?: false
                 ms.isPocoAdaptive = json["pocoAdaptive"]?.asBoolean ?: false
+                ms.isAutoResolution = json["autoResolution"]?.asBoolean ?: true
+                ms.autoGuiHeight = json["autoGuiHeight"]?.asInt ?: 270
                 ms.menuPositionX = json["menuPositionX"]?.asDouble ?: 0.5
                 ms.menuPositionY = json["menuPositionY"]?.asDouble ?: 0.5
                 ms.isDisableGesture = json["disableGesture"]?.asBoolean ?: false

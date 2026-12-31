@@ -340,7 +340,8 @@ class LauncherHelper(
                 javaVersion,
                 profile.gameDir,
                 scaleFactor,
-                cursorOffset
+                cursorOffset,
+                if (menuSetting?.isAutoResolution != false) (menuSetting?.autoGuiHeight ?: 270) else 0
             )
         val launcher = FCLGameLauncher(context, repository, version, authInfo, launchOptions, setting)
 

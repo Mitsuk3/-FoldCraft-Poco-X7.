@@ -14,6 +14,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.TextureView;
 import com.tungsten.fcl.control.view.PointerGeometry;
+import com.tungsten.fcl.control.view.AutoResolution;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -235,9 +236,74 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
             return new int[]{FCLBridge.FORCE_RESOLUTION_WIDTH, FCLBridge.FORCE_RESOLUTION_HEIGHT};
         }
         double factor = fclBridge.getScaleFactor();
-        int width = PointerGeometry.scaled(viewWidth + ((GameMenu) menu).getMenuSetting().getCursorOffset(),factor);
+        com.tungsten.fcl.setting.MenuSetting setting = ((GameMenu) menu).getMenuSetting();
+        if (setting.isAutoResolution()) {
+            // Resolução automática: mede a área real do jogo e ignora o deslocamento manual do cursor,
+            // porque o toque já é projetado direto da área visível para o framebuffer
+            AutoResolution.Choice choice = AutoResolution.pick(viewWidth, viewHeight, factor, setting.getAutoGuiHeight());
+            if (choice != null) {
+                rememberResolution(viewWidth, viewHeight, factor, choice);
+                return new int[]{choice.width, choice.height};
+            }
+        }
+        lastResolution = null;
+        int width = PointerGeometry.scaled(viewWidth + setting.getCursorOffset(),factor);
         int height = PointerGeometry.scaled(viewHeight,factor);
         return new int[]{width, height};
+    }
+
+    private volatile AutoResolution.Choice lastResolution;
+
+    private void rememberResolution(int viewWidth, int viewHeight, double factor, AutoResolution.Choice choice) {
+        AutoResolution.Choice previous = lastResolution;
+        lastResolution = choice;
+        if (previous == null || previous.width != choice.width || previous.height != choice.height) {
+            Logging.LOG.log(Level.INFO, "Astra auto resolution: area " + viewWidth + "x" + viewHeight
+                    + " scale " + String.format(java.util.Locale.ROOT, "%.2f", factor)
+                    + " -> " + choice.width + "x" + choice.height + " gui " + choice.guiScale
+                    + " (" + choice.guiWidth() + "x" + choice.guiHeight() + ")" + (choice.tuned ? "" : " untuned"));
+        }
+    }
+
+    /** Texto de diagnóstico da tela e da resolução atual, mostrado no Astra Tools. */
+    public String describeResolution() {
+        StringBuilder out = new StringBuilder();
+        android.util.DisplayMetrics real = new android.util.DisplayMetrics();
+        Display display = currentDisplay();
+        if (display != null) display.getRealMetrics(real);
+        out.append("Tela física: ").append(real.widthPixels).append("x").append(real.heightPixels)
+                .append(" · ").append(real.densityDpi).append(" dpi\n");
+        out.append("Orientação: ").append(getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE ? "paisagem" : "retrato").append("\n");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.graphics.Rect bounds = getWindowManager().getCurrentWindowMetrics().getBounds();
+            out.append("Janela do app: ").append(bounds.width()).append("x").append(bounds.height()).append("\n");
+        }
+        android.view.WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        if (insets != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+            android.graphics.Insets cut = insets.getInsets(android.view.WindowInsets.Type.displayCutout());
+            out.append("Barras do sistema: ").append(bars.left).append("/").append(bars.top).append("/")
+                    .append(bars.right).append("/").append(bars.bottom).append("\n");
+            out.append("Recorte da câmera: ").append(cut.left).append("/").append(cut.top).append("/")
+                    .append(cut.right).append("/").append(cut.bottom).append("\n");
+        }
+        if (textureView != null) {
+            out.append("Área do jogo: ").append(textureView.getWidth()).append("x").append(textureView.getHeight()).append("\n");
+        }
+        out.append("Renderização: ").append(CallbackBridge.windowWidth).append("x").append(CallbackBridge.windowHeight).append("\n");
+        AutoResolution.Choice choice = lastResolution;
+        if (FCLBridge.FORCE_RESOLUTION) {
+            out.append("Modo: resolução forçada (menu do jogo)");
+        } else if (choice != null) {
+            out.append("Modo: automático · interface ").append(choice.guiScale).append("x (")
+                    .append(choice.guiWidth()).append("x").append(choice.guiHeight()).append(")");
+            if (!choice.tuned) out.append("\nA tela é pequena demais para o ajuste; usando a escala como está.");
+        } else {
+            out.append("Modo: manual · escala ").append(String.format(java.util.Locale.ROOT, "%.0f%%",
+                    (fclBridge == null ? 1.0 : fclBridge.getScaleFactor()) * 100));
+        }
+        return out.toString();
     }
 
     /**
