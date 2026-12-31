@@ -8,6 +8,7 @@ on:
       - 'FCL/src/main/java/com/tungsten/fcl/control/view/HotbarGeometry.java'
       - 'FCL/src/main/java/com/tungsten/fcl/control/view/PointerGeometry.java'
       - 'FCL/src/main/java/com/tungsten/fcl/control/view/AutoResolution.java'
+      - 'FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoPackRanges.java'
       - 'FCL/src/main/java/com/tungsten/fcl/upgrade/PocoModUpdatePolicy.java'
       - 'FCL/src/main/java/com/tungsten/fcllibrary/util/DpiGeometry.java'
       - 'FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoBoundedInput.java'
@@ -39,6 +40,8 @@ jobs:
           java -cp /tmp/poco-test com.tungsten.fcl.control.view.PointerGeometryTest
           javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/control/view/AutoResolution.java tests/poco/AutoResolutionTest.java
           java -cp /tmp/poco-test com.tungsten.fcl.control.view.AutoResolutionTest
+          javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoPackRanges.java tests/poco/PocoPackRangesTest.java
+          java -cp /tmp/poco-test com.tungsten.fcl.ui.multiplayer.PocoPackRangesTest
 
           javac -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/upgrade/PocoModUpdatePolicy.java tests/poco/PocoModUpdatePolicyTest.java
           java -cp /tmp/poco-test com.tungsten.fcl.upgrade.PocoModUpdatePolicyTest

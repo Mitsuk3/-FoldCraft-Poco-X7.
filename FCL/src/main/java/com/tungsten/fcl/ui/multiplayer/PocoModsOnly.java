@@ -55,7 +55,20 @@ final class PocoModsOnly {
         return result;
     }
 
+    /** Where the verified mod bytes come from: the full room ZIP or only the downloaded ranges. */
+    interface Source {
+        /** @return the mod's bytes, or null when the source does not have it */
+        InputStream open(String name) throws IOException;
+    }
+
     static Path apply(Path run, ZipFile archive, Map<String,String> required) throws Exception {
+        return apply(run, name -> {
+            var entry = archive.getEntry("overrides/mods/" + name);
+            return entry == null || entry.isDirectory() ? null : archive.getInputStream(entry);
+        }, required);
+    }
+
+    static Path apply(Path run, Source archive, Map<String,String> required) throws Exception {
         Path mods = run.resolve("mods");
         if (!Files.isDirectory(run, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Pasta do jogo inválida.");
         Map<String,Path> local = existing(mods);
@@ -81,10 +94,9 @@ final class PocoModsOnly {
             for (var e : required.entrySet()) {
                 String name = e.getKey();
                 if (local.containsKey(name) && !changes.containsKey(name)) continue;
-                var entry = archive.getEntry("overrides/mods/" + name);
-                if (entry == null || entry.isDirectory()) throw new IOException("Mod ausente: " + name);
                 Path dest = stage.resolve(name);
-                try (InputStream in = archive.getInputStream(entry)) {
+                try (InputStream in = archive.open(name)) {
+                    if (in == null) throw new IOException("Mod ausente: " + name);
                     Files.copy(in, dest);
                 }
                 if (!e.getValue().equals(hash(dest))) throw new IOException("Hash inválido: " + name);
