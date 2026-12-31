@@ -121,7 +121,7 @@ public final class PocoHostSync {
         }
         int differences=game.equals(m.getString("minecraft")) && loader ? 0:1;
         File dir=new File(r.getRunDirectory(id),"mods");
-        File[] files=dir.listFiles(f->f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+        File[] files=dir.listFiles(f->f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar") && !AstraOwnMods.own(f.getName()));
         if(dir.exists()&&files==null)throw new IOException("Não foi possível ler os mods locais.");
         Map<String,String> local=new HashMap<>();
         if(files!=null)for(File f:files){
