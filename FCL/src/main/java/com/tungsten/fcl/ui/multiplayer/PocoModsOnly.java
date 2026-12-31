@@ -47,7 +47,7 @@ final class PocoModsOnly {
         if (!Files.isDirectory(mods, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Pasta mods inválida.");
         try (var stream = Files.list(mods)) {
             for (Path p : (Iterable<Path>) stream::iterator) {
-                if (!jar(p)) continue;
+                if (!jar(p) || AstraOwnMods.own(p.getFileName().toString())) continue;
                 if (!Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) throw new IOException("JAR local inválido.");
                 result.put(p.getFileName().toString(), p);
             }
@@ -71,6 +71,9 @@ final class PocoModsOnly {
     static Path apply(Path run, Source archive, Map<String,String> required) throws Exception {
         Path mods = run.resolve("mods");
         if (!Files.isDirectory(run, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Pasta do jogo inválida.");
+        Map<String,String> filtered = new LinkedHashMap<>();
+        for (var e : required.entrySet()) if (!AstraOwnMods.own(e.getKey())) filtered.put(e.getKey(), e.getValue());
+        required = filtered;
         Map<String,Path> local = existing(mods);
         Set<String> unique = new HashSet<>();
         for (var e : required.entrySet()) {

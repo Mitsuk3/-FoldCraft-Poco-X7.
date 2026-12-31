@@ -146,6 +146,46 @@ class MainActivity : FCLActivity(), OnSelectListener, View.OnClickListener {
         if (uri != null) importBackgroundMusic(false, uri)
     }
 
+    private var skinPhotoCallback: ((android.graphics.Bitmap?) -> Unit)? = null
+    private val skinCamera = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        skinPhotoCallback?.invoke(bitmap)
+        skinPhotoCallback = null
+    }
+    private val skinGallery = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val callback = skinPhotoCallback
+        skinPhotoCallback = null
+        if (uri == null || callback == null) {
+            callback?.invoke(null)
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            val bitmap = withContext(Dispatchers.IO) { decodeSkinPhoto(uri) }
+            callback(bitmap)
+        }
+    }
+
+    /** Abre a câmera (ou a galeria) só quando a pessoa toca no botão; a foto não sai do celular. */
+    fun takeSkinPhoto(camera: Boolean, callback: (android.graphics.Bitmap?) -> Unit) {
+        skinPhotoCallback = callback
+        try {
+            if (camera) skinCamera.launch(null) else skinGallery.launch("image/*")
+        } catch (_: Exception) {
+            skinPhotoCallback = null
+            callback(null)
+        }
+    }
+
+    private fun decodeSkinPhoto(uri: Uri): android.graphics.Bitmap? = try {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 480 && bounds.outHeight / (sample * 2) >= 480) sample *= 2
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+    } catch (_: Exception) {
+        null
+    }
+
     fun chooseBackgroundMusic(jojo: Boolean) {
         (if (jojo) jojoMusicPicker else normalMusicPicker).launch(arrayOf("audio/*", "application/ogg"))
     }

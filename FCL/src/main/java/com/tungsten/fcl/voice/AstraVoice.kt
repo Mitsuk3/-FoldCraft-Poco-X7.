@@ -71,6 +71,12 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     private var audio: File? = null
     private var jobTimeout: Runnable? = null
     private val hostVoice = HostVoiceCapture(activity, { cancel() }, { held || recognizer != null })
+    val haptics = AstraHaptics(activity)
+    private val SENTIDOS = "astra-sentidos-1.0.jar"
+    /** Envia uma tecla ao jogo (código FCL, apertada ou solta). Definido pela tela do jogo. */
+    var keySink: java.util.function.BiConsumer<Int, Boolean>? = null
+    /** Pasta da instalação em jogo, para ler o options.txt e instalar o Astra Sentidos. */
+    var gameDir: java.util.function.Supplier<File?>? = null
 
     fun install() {
         panel.orientation = LinearLayout.HORIZONTAL
@@ -140,11 +146,19 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
         val labels = arrayOf("Tecla: " + KeyEvent.keyCodeToString(key()), "Posição do botão",
             "Botão touch: " + if (prefs.getBoolean("touch", true)) "visível" else "oculto",
             "Rede para voz: " + (if (network()) "permitida" else "desativada"),
-            "Astra Host Voice — chat e filtro")
+            "Astra Host Voice — chat e filtro",
+            "Comandos de voz: " + if (commands()) "ligados" else "desligados",
+            "Ver os comandos de voz",
+            "Vibração do jogo")
         AlertDialog.Builder(activity).setTitle("Astra Voice • Português (Brasil)")
             .setItems(labels) { _, which ->
                 when (which) {
                     4 -> hostVoice.configure()
+                    5 -> prefs.edit().putBoolean("commands", !commands()).apply()
+                    6 -> AlertDialog.Builder(activity).setTitle("Fale segurando o MIC")
+                        .setItems(AstraVoiceCommands(gameDir?.get()).describe().toTypedArray(), null)
+                        .setPositiveButton("OK", null).show()
+                    7 -> configureHaptics()
                     0 -> AlertDialog.Builder(activity).setTitle("Tecla de voz (segurar)")
                         .setItems(arrayOf("F8", "F9", "F10", "V", "B", "Desativar")) { _, i ->
                             prefs.edit().putInt("key", intArrayOf(KeyEvent.KEYCODE_F8, KeyEvent.KEYCODE_F9,
@@ -259,9 +273,81 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
     }
 
     private fun publish() {
-        pending?.takeIf { it.isNotBlank() }?.let { lastText = it.take(8192); sequence++ }
+        val text = pending
         pending = null
         showState("idle")
+        if (text.isNullOrBlank()) return
+        if (commands() && runCommand(text)) return
+        lastText = text.take(8192)
+        sequence++
+    }
+
+    private fun commands() = prefs.getBoolean("commands", true)
+
+    /** Se a frase for um comando, aperta a tecla certa no jogo e não publica o texto. */
+    private fun runCommand(text: String): Boolean {
+        val sink = keySink ?: return false
+        val command = AstraVoiceCommands(gameDir?.get()).match(text) ?: return false
+        if (command.keycode < 0) {
+            Toast.makeText(activity, "Não achei a tecla de \"" + command.label + "\" nas configurações do jogo.", Toast.LENGTH_SHORT).show()
+            return true
+        }
+        sink.accept(command.keycode, true)
+        main.postDelayed({ sink.accept(command.keycode, false) }, 90)
+        Toast.makeText(activity, "Comando: " + command.label, Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun configureHaptics() {
+        val connected = haptics.lastEventAt() > 0
+        val labels = arrayOf(
+            "Vibração: " + if (haptics.enabled()) "ligada" else "desligada",
+            "Força: " + arrayOf("fraca", "média", "forte")[haptics.strength() - 1],
+            "Escolher quando vibrar",
+            "Instalar o mod Astra Sentidos",
+            "Testar a vibração")
+        AlertDialog.Builder(activity)
+            .setTitle(if (connected) "Vibração do jogo • mod conectado" else "Vibração do jogo • mod ainda não respondeu")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> { haptics.setEnabled(!haptics.enabled()); configureHaptics() }
+                    1 -> AlertDialog.Builder(activity).setTitle("Força da vibração")
+                        .setItems(arrayOf("Fraca", "Média", "Forte")) { _, i -> haptics.setStrength(i + 1); haptics.play("hurt", 4.0) }.show()
+                    2 -> {
+                        val checked = BooleanArray(AstraHaptics.KINDS.size) { haptics.kindEnabled(AstraHaptics.KINDS[it]) }
+                        AlertDialog.Builder(activity).setTitle("Vibrar quando")
+                            .setMultiChoiceItems(AstraHaptics.LABELS, checked) { _, i, on -> haptics.setKindEnabled(AstraHaptics.KINDS[i], on) }
+                            .setPositiveButton("Pronto", null).show()
+                    }
+                    3 -> installSentidos()
+                    4 -> {
+                        haptics.play("hurt", 4.0)
+                        main.postDelayed({ haptics.play("behind", 0.0) }, 700)
+                    }
+                }
+            }.setNegativeButton("Fechar", null).show()
+    }
+
+    private fun installSentidos() {
+        val dir = gameDir?.get()
+        if (dir == null) {
+            Toast.makeText(activity, "Abra um mundo primeiro e tente de novo.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val mods = File(dir, "mods")
+            if (!mods.isDirectory && !mods.mkdirs()) throw java.io.IOException("mods")
+            mods.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.ROOT).startsWith("astra-sentidos") }?.forEach { it.delete() }
+            val target = File(mods, SENTIDOS)
+            val temp = File(mods, ".$SENTIDOS.part")
+            activity.assets.open("astra/$SENTIDOS").use { input -> temp.outputStream().use { input.copyTo(it) } }
+            if (!temp.renameTo(target)) throw java.io.IOException("rename")
+            AlertDialog.Builder(activity).setTitle("Astra Sentidos instalado")
+                .setMessage("Feche e abra o jogo de novo para o mod carregar. Ele funciona com Forge 1.15 e 1.16, fica só no seu celular e não vai para a sala.")
+                .setPositiveButton("OK", null).show()
+        } catch (_: Exception) {
+            Toast.makeText(activity, "Não consegui instalar o Astra Sentidos.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun endRecognizer() {
@@ -382,6 +468,11 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
                 jobTimeout = timeout
                 main.postDelayed(timeout, 20000)
                 response("ok" to true, "id" to id, "state" to jobState)
+            }
+            "haptic" -> {
+                if (!foreground) return error("not_foreground")
+                val problem = haptics.play(q.optString("kind"), q.optDouble("amount", 0.0))
+                if (problem == null) response("ok" to true) else error(problem)
             }
             "audio" -> {
                 if (q.optString("id") != jobId || jobId.isEmpty()) return error("unknown_job")

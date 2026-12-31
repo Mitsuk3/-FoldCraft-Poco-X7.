@@ -134,6 +134,9 @@ public class JVMActivity extends FCLActivity implements TextureView.SurfaceTextu
         addContentView(menu.getLayout(), new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (menuType == MenuType.GAME && menu instanceof GameMenu gameMenu) {
             astraVoice = new AstraVoice(this, gameMenu.getBaseLayout());
+            astraVoice.setKeySink((code, press) -> gameMenu.getInput().sendKeyEvent(code, press));
+            astraVoice.setGameDir(() -> gameMenu.getBridge() == null || gameMenu.getBridge().getGameDir() == null
+                    ? null : new java.io.File(gameMenu.getBridge().getGameDir()));
             astraVoice.install();
             astraTools = new com.tungsten.fcl.control.AstraGameTools(this, gameMenu, textureView, this::applyMaxRefreshRatePolicy);
         }

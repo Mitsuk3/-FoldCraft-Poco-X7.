@@ -214,7 +214,11 @@ final class PocoLobbyPack {
             file=new File(a.getCacheDir(),"astra-mod-hashes.json");
             JSONObject loaded=new JSONObject();
             try{
-                if(file.isFile()&&file.length()<4L*1048576)loaded=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
+                if(file.isFile()&&file.length()<4L*1048576){
+                    try(InputStream in=new FileInputStream(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                        byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+                        loaded=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));}
+                }
             }catch(Exception ignored){}
             data=loaded;
         }
@@ -254,7 +258,7 @@ final class PocoLobbyPack {
                 String mc=installed[0],loader=installed[1],loaderVersion=installed[2];
                 if(loader.isEmpty())throw new IOException("Esta instalação não tem Forge, NeoForge, Fabric ou Quilt. Selecione uma versão com mods.");
                 File dir=new File(repo.getRunDirectory(id),"mods");
-                File[] mods=dir.listFiles(f->f.isFile()&&f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+                File[] mods=dir.listFiles(f->f.isFile()&&f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")&&!AstraOwnMods.own(f.getName()));
                 if(dir.exists()&&mods==null)throw new IOException("Não foi possível ler mods.");
                 if(mods==null)mods=new File[0];if(mods.length>MAX_MODS)throw new IOException("Mais de "+MAX_MODS+" mods.");
                 Arrays.sort(mods,Comparator.comparing(File::getName));
@@ -559,7 +563,7 @@ final class PocoLobbyPack {
         String[] packed = loaderOf(m);
         int differences = installed[0].equals(m.getString("minecraft")) && installed[1].equals(packed[0]) && installed[2].equals(packed[1]) ? 0 : 1;
         File dir = new File(r.getRunDirectory(id), "mods");
-        File[] files = dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"));
+        File[] files = dir.listFiles(f -> f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar") && !AstraOwnMods.own(f.getName()));
         if (dir.exists() && files == null) throw new IOException("Não foi possível ler os mods locais.");
         Map<String,String> local = new HashMap<>();
         if (files != null) for (File f : files) {

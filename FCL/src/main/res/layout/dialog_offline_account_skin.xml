@@ -131,6 +131,12 @@
                     android:padding="10dp"
                     android:singleLine="true" />
 
+                <com.tungsten.fcllibrary.component.view.FCLButton
+                    android:id="@+id/skin_from_photo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Criar skin pela foto" />
+
                 <com.tungsten.fcllibrary.component.view.FCLLinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

@@ -47,6 +47,7 @@ class OfflineAccountSkinDialog(context: Context, private val accountListItem: Ac
         binding.modelSlim.setOnClickListener(this)
         binding.skinPath.setOnClickListener(this)
         binding.skinPathReset.setOnClickListener(this)
+        binding.skinFromPhoto.setOnClickListener(this)
         binding.capePath.setOnClickListener(this)
         binding.capePathReset.setOnClickListener(this)
         binding.positive.setOnClickListener(this)
@@ -186,6 +187,14 @@ class OfflineAccountSkinDialog(context: Context, private val accountListItem: Ac
                 refreshSkin()
             }
 
+            binding.skinFromPhoto -> android.app.AlertDialog.Builder(context)
+                .setTitle("Criar skin pela foto")
+                .setMessage("Tire uma foto do rosto, de frente e com boa luz. O Astra pega as cores da pele, do cabelo, dos olhos e da roupa e monta a skin aqui no celular; a foto não é enviada para lugar nenhum.")
+                .setPositiveButton("Tirar foto") { _, _ -> photoSkin(true) }
+                .setNeutralButton("Escolher da galeria") { _, _ -> photoSkin(false) }
+                .setNegativeButton("Cancelar", null)
+                .show()
+
             binding.skinPathReset -> {
                 binding.skinPathText.string = null
                 refreshSkin()
@@ -215,6 +224,34 @@ class OfflineAccountSkinDialog(context: Context, private val accountListItem: Ac
             }
 
             binding.negative -> dismiss()
+        }
+    }
+
+    private fun photoSkin(camera: Boolean) {
+        MainActivity.getInstance().takeSkinPhoto(camera) { bitmap ->
+            if (bitmap == null) {
+                Toast.makeText(context, "Nenhuma foto foi escolhida.", Toast.LENGTH_SHORT).show()
+                return@takeSkinPhoto
+            }
+            try {
+                val w = bitmap.width
+                val h = bitmap.height
+                val pixels = IntArray(w * h)
+                bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+                val skinPixels = AstraPhotoSkin.fromPhoto(pixels, w, h)
+                val skinBitmap = android.graphics.Bitmap.createBitmap(
+                    skinPixels, AstraPhotoSkin.SIZE, AstraPhotoSkin.SIZE, android.graphics.Bitmap.Config.ARGB_8888)
+                val file = File(FCLPath.CACHE_DIR, "astra-photo-skin.png")
+                file.parentFile?.mkdirs()
+                file.outputStream().use { skinBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                model = TextureModel.STEVE
+                refreshModelRadio()
+                binding.skinPathText.string = file.absolutePath
+                refreshSkin()
+                Toast.makeText(context, "Skin criada. Toque em confirmar para usar.", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Não consegui montar a skin com essa foto.", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
