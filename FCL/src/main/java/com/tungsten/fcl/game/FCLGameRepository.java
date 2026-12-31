@@ -422,6 +422,25 @@ public class FCLGameRepository extends DefaultGameRepository {
     }
 
     public LaunchOptions getLaunchOptions(String version, JavaVersion javaVersion, File gameDir, double scaleFactor, double cursorOffset) {
+        return getLaunchOptions(version, javaVersion, gameDir, scaleFactor, cursorOffset, 0);
+    }
+
+    /** @param autoGuiHeight altura mínima da interface na resolução automática do Astra; 0 desliga */
+    public LaunchOptions getLaunchOptions(String version, JavaVersion javaVersion, File gameDir, double scaleFactor, double cursorOffset, int autoGuiHeight) {
+        int launchWidth = (int) ((AndroidUtilKt.getScreenWidth() + cursorOffset) * scaleFactor);
+        int launchHeight = (int) (AndroidUtilKt.getScreenHeight() * scaleFactor);
+        if (autoGuiHeight > 0 && !FCLBridge.FORCE_RESOLUTION) {
+            // Tamanho inicial com a mesma regra do jogo em andamento (JVMActivity); a área exata
+            // medida na tela substitui este valor assim que a superfície do jogo fica pronta
+            int screenWidth = Math.max(AndroidUtilKt.getScreenWidth(), AndroidUtilKt.getScreenHeight());
+            int screenHeight = Math.min(AndroidUtilKt.getScreenWidth(), AndroidUtilKt.getScreenHeight());
+            com.tungsten.fcl.control.view.AutoResolution.Choice choice =
+                    com.tungsten.fcl.control.view.AutoResolution.pick(screenWidth, screenHeight, scaleFactor, autoGuiHeight);
+            if (choice != null) {
+                launchWidth = choice.width;
+                launchHeight = choice.height;
+            }
+        }
         VersionSetting vs = getVersionSetting(version);
         // 每版本渲染器覆盖（Profile.rendererOverrides）优先于版本/全局设置中的渲染器；
         // 覆盖指向的渲染器已卸载/禁用时视同无覆盖，回到版本设置
@@ -452,8 +471,8 @@ public class FCLGameRepository extends DefaultGameRepository {
                 // Xms=Xmx 会让 G1 按峰值全量提交物理内存且不收缩堆，白占内存易触发系统杀进程与温控，故 Xms 取小值让堆按需增长
                 .setMinMemory(Math.min(512, maxMemory))
                 // 口径与 JVMActivity surface 回调、GameMenu.refreshWindowsSize 一致：宽度含 cursorOffset
-                .setWidth(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_WIDTH : (int) ((AndroidUtilKt.getScreenWidth() + cursorOffset) * scaleFactor))
-                .setHeight(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_HEIGHT : (int) (AndroidUtilKt.getScreenHeight() * scaleFactor))
+                .setWidth(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_WIDTH : launchWidth)
+                .setHeight(FCLBridge.FORCE_RESOLUTION ? FCLBridge.FORCE_RESOLUTION_HEIGHT : launchHeight)
                 .setServerIp(com.tungsten.fcl.ui.multiplayer.PocoSession.serverIp(vs.getServerIp()))
                 .setVkDriverSystem(com.tungsten.fcl.ui.main.PocoGraphics.useSystemVulkan(
                         vs.isVKDriverSystem(), com.mio.plugin.DriverPlugin.getSelected().getGpu()))
