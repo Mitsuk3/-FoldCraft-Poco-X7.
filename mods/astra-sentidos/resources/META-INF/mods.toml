@@ -5,6 +5,6 @@ showAsResourcePack=false
 
 [[mods]]
 modId="astrasentidos"
-version="1.0.0"
+version="1.1.0"
 displayName="Astra Sentidos"
 description='''Vibração do celular por evento no jogo (dano, golpe certeiro, mob atrás de você), através do Astra Launcher. Só roda no cliente e não faz nada fora do Astra.'''
