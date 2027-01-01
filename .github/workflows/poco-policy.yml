@@ -53,6 +53,8 @@ jobs:
           java -cp /tmp/poco-test com.tungsten.fcl.ui.multiplayer.PocoBoundedInputTest
           javac --release 8 -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/voice/AstraVoiceCommands.java tests/poco/AstraVoiceCommandsTest.java
           java -cp /tmp/poco-test com.tungsten.fcl.voice.AstraVoiceCommandsTest
+          javac --release 8 -d /tmp/poco-test FCL/src/main/java/com/tungsten/fcl/voice/AstraSecondScreen.java FCL/src/main/java/com/tungsten/fcl/voice/AstraQr.java tests/poco/AstraSecondScreenTest.java
+          java -cp /tmp/poco-test com.tungsten.fcl.voice.AstraSecondScreenTest
           sh mods/astra-sentidos/build.sh
           unzip -l FCL/src/main/assets/astra/astra-sentidos-1.1.jar | grep -q 'META-INF/mods.toml'
           if grep -nE '\.readNBytes\(|\.readAllBytes\(|\.transferTo\(' FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoHostSync.java FCL/src/main/java/com/tungsten/fcl/ui/multiplayer/PocoLobbyPack.java; then exit 1; fi

@@ -333,24 +333,137 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
 
     private fun configureSecondScreen() {
         if (secondScreen.running()) {
-            val url = try { secondScreen.start() } catch (_: Exception) { null }
-            AlertDialog.Builder(activity).setTitle("Segunda tela ligada")
-                .setMessage("No outro celular, conectado ao mesmo Wi-Fi, abra no navegador:\n\n" + url +
-                    "\n\nQuem tiver esse link na mesma rede vê o radar. Desligue quando terminar.")
-                .setPositiveButton("Copiar link") { _, _ -> copy(url) }
-                .setNeutralButton("Desligar") { _, _ -> secondScreen.stop() }
-                .setNegativeButton("Fechar", null).show()
+            showSecondScreen(0)
             return
         }
         AlertDialog.Builder(activity).setTitle("Segunda tela (radar)")
-            .setMessage("Mostra num outro celular ou tablet, pelo navegador, um radar com os monstros e jogadores por perto, sua posição, direção e vida. " +
-                "Precisa do mod Astra Sentidos 1.1 e dos dois aparelhos no mesmo Wi-Fi (ou o outro ligado no roteador deste celular).")
+            .setMessage("Mostra num outro celular ou tablet, pelo navegador, um radar com os monstros e jogadores por perto, sua posição, direção e vida.\n\n" +
+                "Os dois aparelhos precisam estar no mesmo Wi-Fi (ou o outro ligado no roteador deste celular). " +
+                "Depois de ligar, é só ler o QR code com a câmera do outro aparelho.")
             .setPositiveButton("Ligar") { _, _ ->
-                val url = try { secondScreen.start() } catch (_: Exception) { null }
-                if (url == null) Toast.makeText(activity, "Conecte este celular a um Wi-Fi ou ligue o roteador dele.", Toast.LENGTH_LONG).show()
-                else configureSecondScreen()
+                val links = try { secondScreen.start() } catch (_: Exception) { null }
+                when {
+                    links == null -> Toast.makeText(activity, "Não consegui ligar a segunda tela neste celular.", Toast.LENGTH_LONG).show()
+                    links.isEmpty() -> Toast.makeText(activity, "Conecte este celular a um Wi-Fi ou ligue o roteador dele. Pelos dados móveis não funciona.", Toast.LENGTH_LONG).show()
+                    else -> showSecondScreen(0)
+                }
             }
             .setNegativeButton("Cancelar", null).show()
+    }
+
+    /** Tela com o QR code, o link para digitar e o que falta para o radar funcionar, atualizada a cada segundo. */
+    private fun showSecondScreen(choice: Int) {
+        val links = secondScreen.links()
+        if (links.isEmpty()) {
+            Toast.makeText(activity, "Este celular saiu do Wi-Fi. Conecte de novo ou ligue o roteador dele.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val index = if (choice in links.indices) choice else 0
+        val link = links[index]
+        val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val qr = android.widget.ImageView(activity)
+        qrBitmap(link.url)?.let { qr.setImageDrawable(android.graphics.drawable.BitmapDrawable(activity.resources, it).apply { isFilterBitmap = false }) }
+        column.addView(qr, LinearLayout.LayoutParams(dp(230), dp(230)))
+        column.addView(android.widget.TextView(activity).apply {
+            text = "No outro aparelho, abra a câmera e aponte para o código. Se não abrir, digite no navegador:"
+            textSize = 14f
+            setPadding(0, dp(8), 0, dp(4))
+        })
+        column.addView(android.widget.TextView(activity).apply {
+            text = link.url
+            textSize = 18f
+            setTextIsSelectable(true)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(8))
+        })
+        val status = android.widget.TextView(activity).apply { textSize = 14f }
+        column.addView(status)
+        val scroll = android.widget.ScrollView(activity).apply { addView(column) }
+        val dialog = AlertDialog.Builder(activity).setTitle("Segunda tela • " + link.label)
+            .setView(scroll)
+            .setPositiveButton("Copiar link") { _, _ -> copy(link.url) }
+            .setNeutralButton("Desligar") { _, _ -> secondScreen.stop() }
+            .setNegativeButton("Fechar", null)
+            .create()
+        if (links.size > 1) column.addView(Button(activity).apply {
+            text = "Usar a outra rede (" + links[(index + 1) % links.size].label + ")"
+            setOnClickListener { dialog.dismiss(); showSecondScreen((index + 1) % links.size) }
+        })
+        val modButton = Button(activity).apply {
+            text = "Instalar o mod Astra Sentidos"
+            visibility = View.GONE
+            setOnClickListener { dialog.dismiss(); installSentidos() }
+        }
+        column.addView(modButton)
+        // Teste do próprio celular: abre a página pelo endereço da rede, fora da linha da tela.
+        val serverOk = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+        Thread({ serverOk.set(secondScreen.selfTest(link.ip)) }, "AstraSecondScreen-Test").apply { isDaemon = true; start() }
+        val tick = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                val mod = sentidosState()
+                modButton.visibility = if (mod == "ok") View.GONE else View.VISIBLE
+                status.text = secondScreenStatus(serverOk.get(), mod)
+                main.postDelayed(this, 1000)
+            }
+        }
+        dialog.setOnShowListener { main.post(tick) }
+        dialog.show()
+    }
+
+    private fun secondScreenStatus(serverOk: Boolean?, mod: String): String {
+        val lines = ArrayList<String>()
+        lines += when (serverOk) {
+            null -> "… Conferindo se a página está no ar"
+            true -> "✓ A página está no ar neste celular"
+            false -> "✗ Este celular não conseguiu abrir a própria página. Toque em Desligar e ligue de novo."
+        }
+        val visit = secondScreen.visitAge()
+        lines += if (visit < 0) "… Nenhum aparelho abriu a página ainda. Se o outro não carregar, confira se ele está no mesmo Wi-Fi e não nos dados móveis. Redes de visitante às vezes bloqueiam um aparelho de ver o outro."
+            else "✓ Página aberta em " + secondScreen.lastVisitor() + (if (visit < 3000) " agora" else " há " + visit / 1000 + " s")
+        val data = secondScreen.dataAge()
+        lines += when {
+            data in 0..4999 -> "✓ O jogo está mandando dados para o radar"
+            mod == "missing" -> "✗ O mod Astra Sentidos não está instalado. Toque em Instalar e abra o jogo de novo."
+            mod == "old" -> "✗ O Astra Sentidos instalado é a 1.0, que não manda o radar. Toque em Instalar e abra o jogo de novo."
+            data < 0 -> "… O jogo ainda não mandou dados. Entre num mundo; se você instalou o mod agora, feche e abra o jogo de novo."
+            else -> "… Sem dados novos do jogo há " + data / 1000 + " s"
+        }
+        return lines.joinToString("\n\n")
+    }
+
+    /** "ok", "old" (1.0) ou "missing", olhando a pasta mods da instalação em jogo. */
+    private fun sentidosState(): String {
+        val dir = gameDir?.get() ?: return "ok"
+        val names = File(dir, "mods").listFiles()?.map { it.name.lowercase(Locale.ROOT) }?.filter { it.startsWith("astra-sentidos") && it.endsWith(".jar") }
+            ?: return "missing"
+        return when {
+            names.contains(SENTIDOS) -> "ok"
+            names.isEmpty() -> "missing"
+            names.any { it.startsWith("astra-sentidos-1.0") } -> "old"
+            else -> "ok"
+        }
+    }
+
+    private fun qrBitmap(text: String): android.graphics.Bitmap? {
+        val m = AstraQr.encode(text) ?: return null
+        val border = 4
+        val n = m.size + border * 2
+        val scale = maxOf(1, 480 / n)
+        val side = n * scale
+        val pixels = IntArray(side * side) { android.graphics.Color.WHITE }
+        for (y in m.indices) for (x in m.indices) {
+            if (!m[y][x]) continue
+            for (dy in 0 until scale) {
+                val row = ((y + border) * scale + dy) * side + (x + border) * scale
+                java.util.Arrays.fill(pixels, row, row + scale, android.graphics.Color.BLACK)
+            }
+        }
+        return android.graphics.Bitmap.createBitmap(pixels, side, side, android.graphics.Bitmap.Config.ARGB_8888)
     }
 
     private fun copy(text: String?) {
@@ -501,10 +614,6 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
                 main.postDelayed(timeout, 20000)
                 response("ok" to true, "id" to id, "state" to jobState)
             }
-            "telemetry" -> {
-                secondScreen.update(q.optJSONObject("data")?.toString())
-                response("ok" to true, "want" to secondScreen.wanted())
-            }
             "haptic" -> {
                 if (!foreground) return error("not_foreground")
                 val problem = haptics.play(q.optString("kind"), q.optDouble("amount", 0.0))
@@ -532,9 +641,17 @@ class AstraVoice(private val activity: Activity, private val root: RelativeLayou
                     input.readFully(bytes)
                     val q = JSONObject(String(bytes, Charsets.UTF_8))
                     if (!MessageDigest.isEqual(q.optString("token").toByteArray(Charsets.UTF_8), token.toByteArray(Charsets.UTF_8))) return@use
-                    val task = FutureTask { handle(q) }
-                    main.post(task)
-                    val result = try { task.get(3, TimeUnit.SECONDS) } catch (_: Exception) { task.cancel(false); error("ipc_timeout") }
+                    val result = if (q.optString("op") == "telemetry") {
+                        // Radar da segunda tela: responde aqui mesmo, sem esperar a linha da tela (o mod desiste em 1 s).
+                        if (closed) error("closed") else {
+                            secondScreen.update(q.optJSONObject("data")?.toString())
+                            response("ok" to true, "want" to secondScreen.wanted())
+                        }
+                    } else {
+                        val task = FutureTask { handle(q) }
+                        main.post(task)
+                        try { task.get(3, TimeUnit.SECONDS) } catch (_: Exception) { task.cancel(false); error("ipc_timeout") }
+                    }
                     if (q.optString("op") == "audio" && result.optString("state") == "ready") {
                         // Snapshot the file on the UI thread, then read on this worker.
                         val getFile = FutureTask { if (jobId == q.optString("id") && jobState == "ready") audio else null }
